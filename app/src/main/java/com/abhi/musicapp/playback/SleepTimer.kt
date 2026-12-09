@@ -81,7 +81,9 @@ object SleepTimer {
         job = scope.launch {
             while (_state.value != SleepState.Off) {
                 val r = sleepStep(_state.value, SystemClock.elapsedRealtime(), playLastToEnd.value, songEnded, PlayerManager.state.value.isPlaying)
+                val startedFinishing = r.state is SleepState.FinishingSong && !isFinishingSong
                 _state.value = r.state
+                if (startedFinishing) PlaybackService.crossfader?.finishCurrentSong()
                 if (r.pause) PlayerManager.pauseNow()
                 if (r.exitApp) exitRequests.value = exitRequests.value + 1
                 delay(250)

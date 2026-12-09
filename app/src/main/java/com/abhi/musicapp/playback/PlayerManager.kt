@@ -43,6 +43,9 @@ object PlayerManager {
     private val _state = MutableStateFlow(PlayerUiState())
     val state: StateFlow<PlayerUiState> = _state
 
+    private val _queueState = MutableStateFlow(emptyList<Triple<String, String, String>>() to -1)
+    val queueState: StateFlow<Pair<List<Triple<String, String, String>>, Int>> = _queueState
+
     private var connecting = false
     private var pendingPlay: Pair<List<Song>, Int>? = null
 
@@ -73,6 +76,11 @@ object PlayerManager {
             controller = c
             c.addListener(object : Player.Listener {
                 override fun onEvents(player: Player, events: Player.Events) {
+                    if (events.contains(Player.EVENT_TIMELINE_CHANGED) ||
+                        events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
+                        events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)) {
+                        _queueState.value = queueSnapshot()
+                    }
                     pushState()
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -89,6 +97,7 @@ object PlayerManager {
                     if (playbackState == Player.STATE_ENDED) SleepTimer.onSongEnded()
                 }
             })
+            _queueState.value = queueSnapshot()
             pendingPlay?.let { (songs, index) ->
                 pendingPlay = null
                 playAll(songs, index)

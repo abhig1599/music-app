@@ -158,6 +158,7 @@ class Crossfader(
                 }
             }
         }
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) { if (enabled && incoming != null) cancel("shuffle enabled") }
         override fun onRepeatModeChanged(repeatMode: Int) { if (repeatMode == Player.REPEAT_MODE_ONE) cancel("repeat-one") }
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (incoming != null) cancel("queue changed") }
     }
@@ -179,6 +180,10 @@ class Crossfader(
 
     fun start() { main.addListener(mainListener); handler.post(loop); onItemChanged(main) }
     fun stop() { handler.removeCallbacks(loop); main.removeListener(mainListener); cancel("stop") }
+
+    fun finishCurrentSong() {
+        if (incoming != null) cancel("sleep timer finishing current song")
+    }
 
     fun setMuted(m: Boolean) { muted = m; if (incoming == null) main.volume = base }
 

@@ -50,6 +50,34 @@ class CrossfaderSwapTest {
         inc.release()
     }
 
+    @Test fun finishingCurrentSongDisarmsTheIncomingDeck() {
+        val (cf, main, incoming) = make()
+        cf.injectIncomingForTest(incoming, 1)
+        main.volume = 0.4f
+        cf.finishCurrentSong()
+        assertFalse(cf.mixing)
+        assertTrue(incoming.isReleased)
+        assertSame(main, cf.activePlayer)
+        assertEquals(1f, main.volume, 0.001f)
+        main.release()
+    }
+
+    @Test fun enablingShuffleDiscardsThePreparedSequentialDeck() {
+        val (cf, main, incoming) = make()
+        cf.start()
+        try {
+            cf.injectIncomingForTest(incoming, 1)
+            main.shuffleModeEnabled = true
+            assertTrue(incoming.isReleased)
+            assertFalse(cf.mixing)
+            assertSame(main, cf.activePlayer)
+            assertTrue(events.isEmpty())
+        } finally {
+            cf.stop()
+            main.release()
+        }
+    }
+
     @Test fun cancelReleasesIncomingAndKeepsMain() {
         val (cf, main, inc) = make()
         main.volume = 0.3f

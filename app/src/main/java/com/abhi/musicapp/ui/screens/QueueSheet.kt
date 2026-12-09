@@ -25,9 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.abhi.musicapp.playback.PlayerManager
 import com.abhi.musicapp.ui.components.ReorderColumn
-import com.abhi.musicapp.ui.components.moveItem
 import com.abhi.musicapp.ui.theme.GrayLight
 import com.abhi.musicapp.ui.theme.GrayText
 import com.abhi.musicapp.ui.theme.InkBlack
@@ -55,11 +52,11 @@ data class QueueEntry(val id: String, val title: String, val artist: String)
  */
 @Composable
 fun QueueSheet(onClose: () -> Unit) {
-    var snap by remember { mutableStateOf(PlayerManager.queueSnapshot()) }
+    val snap by PlayerManager.queueState.collectAsState()
     QueueSheetContent(
         items = snap.first.map { QueueEntry(it.first, it.second, it.third) }, current = snap.second,
-        onMove = { from, to -> PlayerManager.moveQueueItem(from, to); snap = PlayerManager.queueSnapshot() },
-        onPlay = { i -> PlayerManager.playQueueIndex(i); snap = PlayerManager.queueSnapshot() },
+        onMove = PlayerManager::moveQueueItem,
+        onPlay = PlayerManager::playQueueIndex,
         onClose = onClose,
     )
 }
