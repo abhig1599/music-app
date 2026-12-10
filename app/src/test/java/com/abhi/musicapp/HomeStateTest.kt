@@ -3,6 +3,8 @@ package com.abhi.musicapp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.abhi.musicapp.playback.PlayerUiState
@@ -56,11 +58,15 @@ class HomeStateTest {
         rule.onNodeWithText("06").assertDoesNotExist()
     }
 
-    @Test fun shippedHomeUnavailableTilesAreDisabled() {
-        rule.setContent { MusicAppTheme { HomeScreen({}, {}, {}, {}, {}, {}) } }
+    @Test fun shippedHomeSourceTilesOpenTheDownloader() {
+        var opened: Boolean? = null
+        rule.setContent { MusicAppTheme { HomeScreen({}, {}, {}, {}, {}, {}, onOpenDownloadSource = { opened = it }) } }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Read Doc").assertExists()
-        rule.onNodeWithContentDescription("Spotify (unavailable)").assertExists()
+        rule.onNodeWithContentDescription("Download from YouTube").performScrollTo().performClick()
+        org.junit.Assert.assertEquals(false, opened) // YouTube
+        rule.onNodeWithContentDescription("Download from Spotify").performScrollTo().performClick()
+        org.junit.Assert.assertEquals(true, opened)
     }
 
     @Test fun playlistDetailEmptyStateWhenSongsNotResolvable() {

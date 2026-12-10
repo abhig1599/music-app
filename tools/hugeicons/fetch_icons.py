@@ -70,6 +70,9 @@ ICONS = {
     "play_next": "play-list-add",
     "add_queue": "queue-01",
     "user": "user",
+    "alert": "alert-circle",
+    "pause": "pause",
+    "link": "link-01",
 }
 
 API = "https://api.iconify.design/hugeicons.json?icons="

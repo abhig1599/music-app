@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -305,4 +307,69 @@ fun SectionHeader(text: String) {
         fontWeight = FontWeight.Bold,
         color = InkBlack,
     )
+}
+
+/**
+ * The floating now-playing bar on Home (Figma "Home page - song playing" 45:12859): a 355 x 82 card, radius 14,
+ * Black 1E1E1E, padding 14, 18dp side margins and 24dp above the bottom edge. Row: song name (16, F0F0F0) over the
+ * folder (13, 6B6B6B), then the time in Geist Mono 32 with an orange colon, then a plain play/pause glyph; under it a
+ * 1dp progress line (Gray-light track, orange fill). On the dark theme the card goes a shade deeper with a fine edge
+ * and a soft shadow, so it still floats apart from the charcoal page. Tapping the bar opens the player.
+ */
+@Composable
+fun NowPlayingBar(
+    title: String,
+    folder: String,
+    time: String,
+    isPlaying: Boolean,
+    progress: Float,
+    onOpen: () -> Unit,
+    onToggle: () -> Unit,
+) {
+    val p = com.abhi.musicapp.ui.theme.Palette
+    val shape = RoundedCornerShape(14.dp)
+    // Theme colours (raised card, ink type), set apart by a fade of the page colour underneath it.
+    // Dark: the theme's raised card. Light: the Figma black card (user, 2026-12-11), so it stands off the ivory page.
+    val card = if (p.isDark) p.raised else androidx.compose.ui.graphics.Color(0xFF1E1E1E)
+    val light = if (p.isDark) p.ink else androidx.compose.ui.graphics.Color(0xFFF0F0F0)
+    val muted = if (p.isDark) p.inkMuted else androidx.compose.ui.graphics.Color(0xFF8A8A86)
+    Box(Modifier.fillMaxWidth()) {
+    // The list fades into the page colour behind the bar, so the bar reads as a separate floating layer.
+    Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
+        0f to p.bg.copy(alpha = 0f), 0.35f to p.bg.copy(alpha = 0.85f), 1f to p.bg)))
+    Column(
+        Modifier.fillMaxWidth()
+            .padding(start = 18.dp, end = 17.dp, top = 28.dp, bottom = 24.dp)
+            .testTag("miniPlayer")
+            .pressScale(0.98f)
+            .shadow(12.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f))
+            .clip(shape)
+            .background(card)
+            .border(1.dp, if (p.isDark) p.hairline else androidx.compose.ui.graphics.Color.Transparent, shape)
+            .clickable(onClick = onOpen)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Compact hierarchy: the song leads, the folder recedes, the time is the one large element.
+        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(title, color = light, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(folder, color = muted, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(16.dp))
+            Text(
+                androidx.compose.ui.text.buildAnnotatedString {
+                    time.forEach { ch -> if (ch == ':') withStyle(androidx.compose.ui.text.SpanStyle(color = Orangs)) { append(ch) } else append(ch) }
+                },
+                color = light, fontSize = 26.sp, fontWeight = FontWeight.Medium, fontFamily = com.abhi.musicapp.ui.theme.GeistMono, maxLines = 1,
+            )
+            Spacer(Modifier.width(14.dp))
+            com.abhi.musicapp.ui.components.PlayPauseButton(isPlaying, onToggle, size = 34.dp, glyph = 14.dp, plain = true, plainColor = light)
+        }
+        // 1dp progress line: theme track, orange played part.
+        Box(Modifier.fillMaxWidth().height(1.dp).background(if (p.isDark) p.dimTick else androidx.compose.ui.graphics.Color(0xFFD9D9D9).copy(alpha = 0.35f))) {
+            Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(1.dp).background(Orangs))
+        }
+    }
+    }
 }

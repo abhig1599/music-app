@@ -8,7 +8,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /** A request the reader API refused or could not answer, with a message the user can act on. */
-class ReaderApiException(message: String) : Exception(message)
+class ReaderApiException(message: String, val code: Int = 0) : Exception(message) {
+    /** Temporary trouble on the service side (busy, overloaded, rate-limited): worth waiting and trying again. */
+    val transient: Boolean get() = code == 429 || code == 500 || code == 502 || code == 503 || code == 504 || code == -1
+}
 
 /**
  * Talks to the configured reader API. Gemini (Google AI Studio key) can read PDFs and text and speak; a custom
@@ -17,7 +20,8 @@ class ReaderApiException(message: String) : Exception(message)
  */
 internal object ReaderApiClient {
     const val GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta"
-    const val GEMINI_TEXT_MODEL = "gemini-2.5-flash"
+    /** Fallbacks only: the models actually used are read from the key's model list (Google retires names often). */
+    const val GEMINI_TEXT_MODEL = "gemini-3.5-flash-lite"
     const val GEMINI_TTS_MODEL = "gemini-2.5-flash-preview-tts"
     const val GEMINI_VOICE = "Kore"
     const val SAMPLE_RATE = 24_000
@@ -36,26 +40,27 @@ internal object ReaderApiClient {
     fun documentText(api: ReaderApi, bytes: ByteArray, mime: String): String {
         val isText = mime.startsWith("text/")
         if (isText) return String(bytes, Charsets.UTF_8)
-        if (api.kind != ReaderKind.GEMINI) throw ReaderApiException("PDFs need a Gemini API. With a custom API, use a .txt file.")
+        if (api.kind != ReaderKind.GEMINI) throw ReaderApiException("PDFs need a Gemini API. With a custom API, use a Word, Google Docs, OpenDocument, RTF or text file.")
         val part = if (bytes.size <= INLINE_LIMIT) JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
             else JSONObject().put("file_data", JSONObject().put("mime_type", mime).put("file_uri", uploadToGemini(api, bytes, mime)))
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
             .put(part)
             .put(JSONObject().put("text", "Return the full readable text of this document, in reading order, as plain text for reading aloud. " +
-                "Keep every sentence. Leave out page numbers, running headers and footers. No commentary, no markdown.")))))
-        val res = JSONObject(request("POST", "$GEMINI_BASE/models/$GEMINI_TEXT_MODEL:generateContent", api, body.toString()))
+                "Keep every sentence. Skip images, figures, charts, photos and their captions or alt text. Leave out page numbers, running headers and footers. No commentary, no markdown.")))))
+        val res = JSONObject(geminiGenerate(api, speech = false, body.toString()))
         return geminiParts(res).joinToString("") { it.optString("text") }.trim()
             .ifEmpty { throw ReaderApiException("No readable text was found in this document.") }
     }
 
     /** Speech for one chunk of text as raw PCM (16-bit, mono, 24 kHz). */
-    fun speak(api: ReaderApi, text: String): ByteArray = when (api.kind) {
+    /** Speech for [text]. [fast]: give up quickly when Gemini is busy so the caller can use the phone voice instead. */
+    fun speak(api: ReaderApi, text: String, fast: Boolean = true): ByteArray = when (api.kind) {
         ReaderKind.GEMINI -> {
             val body = JSONObject()
                 .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", text)))))
                 .put("generationConfig", JSONObject().put("responseModalities", JSONArray().put("AUDIO"))
                     .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", GEMINI_VOICE)))))
-            val res = JSONObject(request("POST", "$GEMINI_BASE/models/$GEMINI_TTS_MODEL:generateContent", api, body.toString()))
+            val res = JSONObject(geminiGenerate(api, speech = true, body.toString(), fast))
             val data = geminiParts(res).firstOrNull { it.has("inlineData") }?.getJSONObject("inlineData")?.optString("data")
                 ?: throw ReaderApiException("The speech model returned no audio.")
             Base64.decode(data, Base64.DEFAULT)
@@ -64,6 +69,54 @@ internal object ReaderApiClient {
             val body = JSONObject().put("model", api.modelId).put("input", text).put("voice", "alloy").put("response_format", "pcm")
             requestBytes("POST", api.baseUrl.trimEnd('/') + "/audio/speech", api, body.toString())
         }
+    }
+
+    /** Ranked models per key: (text candidates, speech candidates), best first, from the key's own model list. */
+    @Volatile private var ranked: Triple<String, List<String>, List<String>>? = null
+
+    private fun models(api: ReaderApi): Pair<List<String>, List<String>> {
+        ranked?.takeIf { it.first == api.key }?.let { return it.second to it.third }
+        val names = runCatching {
+            val a = JSONObject(request("GET", "$GEMINI_BASE/models?pageSize=1000", api, null)).optJSONArray("models")
+            (0 until (a?.length() ?: 0)).mapNotNull { i -> a!!.optJSONObject(i)?.takeIf { m ->
+                val g = m.optJSONArray("supportedGenerationMethods"); g != null && (0 until g.length()).any { g.optString(it) == "generateContent" }
+            }?.optString("name")?.removePrefix("models/") }
+        }.getOrDefault(emptyList())
+        val r = rankGeminiModels(names)
+        if (names.isNotEmpty()) ranked = Triple(api.key, r.first, r.second)
+        return r
+    }
+
+    /**
+     * generateContent that keeps going when Gemini is busy: each model gets up to three tries with growing waits
+     * (about 1 s, 3 s, 7 s) on "high demand" / rate-limit / server errors, then the next model the key can use is
+     * tried (up to four). A retired model that names its replacement switches to it. Key or request errors stop at once.
+     */
+    private fun geminiGenerate(api: ReaderApi, speech: Boolean, body: String, fast: Boolean = false): String {
+        val (texts, ttss) = models(api)
+        val queue = ArrayDeque((if (speech) ttss else texts).take(if (fast) 2 else 4))
+        val tries = if (fast) 2 else 3
+        var last: ReaderApiException? = null
+        while (queue.isNotEmpty()) {
+            val model = queue.removeFirst()
+            for (attempt in 0 until tries) {
+                try { return request("POST", "$GEMINI_BASE/models/$model:generateContent", api, body) }
+                catch (e: ReaderApiException) {
+                    last = e
+                    val msg = e.message.orEmpty()
+                    val retired = e.code == 404 || msg.contains("no longer available", true) || msg.contains("deprecated", true)
+                    if (retired) {
+                        Regex("""models/([A-Za-z0-9._-]+)""").findAll(msg).map { it.groupValues[1] }
+                            .firstOrNull { it != model && speech == it.contains("tts") && it !in queue }?.let { queue.addFirst(it) }
+                        ranked = null // re-read the model list next time
+                        break
+                    }
+                    if (!e.transient) throw e
+                    if (attempt < tries - 1) Thread.sleep(if (fast) 800L else longArrayOf(1000L, 3000L, 7000L)[attempt])
+                }
+            }
+        }
+        throw last ?: ReaderApiException("Gemini could not be reached.", -1)
     }
 
     private fun geminiParts(res: JSONObject): List<JSONObject> {
@@ -123,7 +176,8 @@ internal object ReaderApiClient {
             return out.toByteArray()
         } catch (e: ReaderApiException) { throw e
         } catch (e: java.net.UnknownHostException) { throw ReaderApiException("No internet connection, or the address is wrong.")
-        } catch (e: java.io.IOException) { throw ReaderApiException("The connection failed: ${e.message ?: "network error"}.")
+        } catch (e: java.net.SocketTimeoutException) { throw ReaderApiException("The API took too long to answer.", -1)
+        } catch (e: java.io.IOException) { throw ReaderApiException("The connection failed: ${e.message ?: "network error"}.", -1)
         } finally { c.disconnect() }
     }
 
@@ -136,8 +190,27 @@ internal object ReaderApiClient {
             400 -> msg ?: "The API rejected the request."
             401, 403 -> "The API key was not accepted. Check it, or create a new one."
             404 -> msg ?: "The model or address was not found."
-            429 -> "The API's rate limit or free quota was reached. Try again later."
+            429 -> msg ?: "The API's rate limit or free quota was reached. Try again later."
             else -> msg ?: "The API answered with an error ($code)."
-        })
+        }, code)
     }
 }
+
+/**
+ * From a key's model list, ranked candidates for reading documents (stable "flash" first, newest first, then
+ * flash-lite / preview / pro) and for speech (every "tts" model, newest and flash first). Fixed names are appended as a
+ * last resort, so an empty list still yields something to try.
+ */
+internal fun rankGeminiModels(names: List<String>): Pair<List<String>, List<String>> {
+    fun version(n: String) = Regex("""gemini-(\d+(?:\.\d+)?)""").find(n)?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
+    fun unstable(n: String) = n.contains("preview") || n.contains("exp") || Regex("""-\d{2}-\d{2}$""").containsMatchIn(n)
+    val excluded = listOf("tts", "image", "audio", "live", "embedding", "thinking", "native", "computer")
+    val text = names.filter { it.startsWith("gemini") && listOf("flash", "pro").any { k -> it.contains(k) } && excluded.none { x -> it.contains(x) } }
+        .sortedWith(compareBy<String> { !it.contains("flash") }.thenBy { unstable(it) }.thenBy { it.contains("lite") }.thenByDescending { version(it) }.thenBy { it.length })
+    val tts = names.filter { it.startsWith("gemini") && it.contains("tts") }
+        .sortedWith(compareByDescending<String> { version(it) }.thenBy { !it.contains("flash") }.thenBy { unstable(it) })
+    return (text + ReaderApiClient.GEMINI_TEXT_MODEL).distinct() to (tts + ReaderApiClient.GEMINI_TTS_MODEL).distinct()
+}
+
+/** The first choice of each list from [rankGeminiModels]. */
+internal fun pickGeminiModels(names: List<String>): Pair<String, String> = rankGeminiModels(names).let { it.first.first() to it.second.first() }

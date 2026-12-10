@@ -96,6 +96,8 @@ fun HomeScreen(
     fixture: com.abhi.musicapp.playback.PlayerUiState? = null,
     /** Read Doc tile: documents read aloud by the reader API. */
     onOpenReadDoc: () -> Unit = {},
+    /** Spotify / YouTube buttons under Read Doc: Download Playlist with that source picked. */
+    onOpenDownloadSource: (spotify: Boolean) -> Unit = {},
     /** Artists tab row: that artist's songs ("" = untagged). */
     onOpenArtist: (String) -> Unit = {},
     /** Render-only: supply library contents so the shipped layout (not the design fixture) renders in tests without MediaStore. */
@@ -178,7 +180,7 @@ fun HomeScreen(
         chip = 0
         listState.animateScrollToItem(3)
     }
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (playerState.hasTrack) 96.dp else 0.dp)) {
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (playerState.hasTrack) 108.dp else 0.dp)) {
         // Measured from his Figma home frame (390x844 dp, 68%-zoom crop rescaled 1:1):
         // header centre y~65, mosaic y 110-272 / 289-450, chips y 471-507, list from y 528.
         val monoFont = com.abhi.musicapp.ui.theme.GeistMono
@@ -222,11 +224,15 @@ fun HomeScreen(
                         CircleTile(com.abhi.musicapp.R.drawable.hi_settings, "Settings", onOpenSettings, circleBg, Modifier.size(63.dp))
                         Spacer(Modifier.width(12.dp))
                         val ringColor = com.abhi.musicapp.ui.theme.Orangs
+                        // Figma "Download add in the home page": an orange ring around Downloads shows the batch's progress.
+                        val dlJobs by com.abhi.musicapp.download.DownloadCenter.jobs.collectAsState()
+                        val ring = if (downloadRingFixture) 100f / 360f else com.abhi.musicapp.download.DownloadCenter.overallProgress(dlJobs)
+                        if (!designFixture) LaunchedEffect(Unit) { com.abhi.musicapp.download.DownloadCenter.load(context) }
                         CircleTile(com.abhi.musicapp.R.drawable.hi_download, "Downloads", onOpenDownloads, circleBg,
-                            Modifier.size(63.dp).then(if (downloadRingFixture) Modifier.drawWithContent {
+                            Modifier.size(63.dp).then(if (ring != null) Modifier.drawWithContent {
                                 drawContent()
                                 val w = 3.dp.toPx()
-                                drawArc(ringColor, -90f, 100f, false,
+                                drawArc(ringColor, -90f, 360f * ring.coerceIn(0.02f, 1f), false,
                                     topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                                     size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
                                     style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))
@@ -302,8 +308,8 @@ fun HomeScreen(
             ) {
                 // His frame shows two brand-style circular buttons here; brand marks are not bundled,
                 // so generic icons stand in until his assets are exported.
-                CircleTile(com.abhi.musicapp.R.drawable.hi_spotify, if (!designFixture) "Spotify (unavailable)" else "Spotify", {}, circleBg, Modifier.size(63.dp).then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier))
-                CircleTile(com.abhi.musicapp.R.drawable.hi_youtube, if (!designFixture) "YouTube (unavailable)" else "YouTube", {}, circleBg, Modifier.size(63.dp).then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier))
+                CircleTile(com.abhi.musicapp.R.drawable.hi_spotify, "Download from Spotify", { onOpenDownloadSource(true) }, circleBg, Modifier.size(63.dp))
+                CircleTile(com.abhi.musicapp.R.drawable.hi_youtube, "Download from YouTube", { onOpenDownloadSource(false) }, circleBg, Modifier.size(63.dp))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -407,16 +413,24 @@ fun HomeScreen(
             enter = if (com.abhi.musicapp.ui.reducedMotion()) androidx.compose.animation.EnterTransition.None else
                 androidx.compose.animation.slideInVertically(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)) { it / 2 } + androidx.compose.animation.fadeIn(),
         ) {
-            MiniPlayer(
+            // Folder the song is from (its MediaStore folder), else its artist.
+            val folder = remember(playerState.mediaId, songs) {
+                songs.firstOrNull { it.id == playerState.mediaId }?.folder?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                    ?: playerState.artist.ifBlank { "Local music" }
+            }
+            com.abhi.musicapp.ui.components.NowPlayingBar(
                 title = playerState.title,
-                time = formatMs(playerState.positionMs),
-                darkVariant = true,
-                onClick = onOpenPlayer,
+                folder = if (designFixture) "Love songs" else folder,
+                time = formatMs(playerState.positionMs).padStart(5, '0'),
+                isPlaying = playerState.isPlaying,
+                progress = if (playerState.durationMs > 0) playerState.positionMs.toFloat() / playerState.durationMs else 0f,
+                onOpen = onOpenPlayer,
+                onToggle = { if (!designFixture) PlayerManager.togglePlayPause() },
             )
         }
     scanNotice?.let { msg ->
         Box(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = if (playerState.hasTrack) 110.dp else 40.dp)
+            Modifier.align(Alignment.BottomCenter).padding(bottom = if (playerState.hasTrack) 130.dp else 40.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(com.abhi.musicapp.ui.theme.Contrast)
                 .padding(horizontal = 18.dp, vertical = 12.dp)
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("scanNotice"),

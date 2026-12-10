@@ -61,7 +61,7 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var doneName by remember { mutableStateOf<String?>(null) }
     var removed by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(doneName) { if (doneName != null) { kotlinx.coroutines.delay(900); onDone() } }
+    androidx.compose.runtime.LaunchedEffect(doneName) { if (doneName != null) { kotlinx.coroutines.delay(650); onDone() } }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val sheet = remember { androidx.compose.animation.core.Animatable(1f) }
     androidx.compose.runtime.LaunchedEffect(Unit) { sheet.animateTo(0f, androidx.compose.animation.core.tween(com.abhi.musicapp.ui.MotionSpec.SHEET_IN_MS, easing = com.abhi.musicapp.ui.MotionSpec.EnterEasing)) }

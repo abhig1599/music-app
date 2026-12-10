@@ -77,14 +77,34 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
         Spacer(Modifier.height(24.dp))
 
         FigmaCard(Modifier.heightIn(min = 82.dp)) {
-            // Play-time stat: needs real listening statistics; no tracker exists yet, so this is a render placeholder.
-            Column(verticalArrangement = Arrangement.Center, modifier = Modifier.heightIn(min = 56.dp)) {
-                val uctx = androidx.compose.ui.platform.LocalContext.current
-                // Real time spent in the app; refreshed each minute while Settings is open.
-                var usage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(com.abhi.musicapp.ui.UsageTime.totalMs(uctx)) }
-                if (!fixture) androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); usage = com.abhi.musicapp.ui.UsageTime.totalMs(uctx) } }
-                Text(if (fixture) "07H 27M" else com.abhi.musicapp.ui.formatUsage(usage), fontFamily = mono, fontSize = 28.sp, color = InkBlack)
-                Text("Play Time", fontFamily = mono, fontSize = 11.sp, color = InkBlack)
+            // Play Time: real time spent in the app, for today / this week / this month / all time (dropdown on the right).
+            val uctx = androidx.compose.ui.platform.LocalContext.current
+            var range by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(com.abhi.musicapp.ui.UsageTime.Range.TODAY) }
+            var usage by androidx.compose.runtime.remember(range) { androidx.compose.runtime.mutableLongStateOf(com.abhi.musicapp.ui.UsageTime.totalMs(uctx, range)) }
+            if (!fixture) androidx.compose.runtime.LaunchedEffect(range) { while (true) { kotlinx.coroutines.delay(30_000); usage = com.abhi.musicapp.ui.UsageTime.totalMs(uctx, range) } }
+            var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(if (fixture) "07H 27M" else com.abhi.musicapp.ui.formatUsage(usage), fontFamily = mono, fontSize = 28.sp, color = InkBlack)
+                    Text("Play Time", fontFamily = mono, fontSize = 11.sp, color = GrayText)
+                }
+                Box {
+                    Row(Modifier.clip(RoundedCornerShape(8.dp)).background(com.abhi.musicapp.ui.theme.Panel).clickable(enabled = !fixture) { open = true }
+                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).testTag("playTimeRange"),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(range.label, fontFamily = mono, fontSize = 13.sp, color = InkBlack)
+                        Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_chevron_right), null, tint = GrayText,
+                            modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = 90f })
+                    }
+                    androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false },
+                        modifier = Modifier.background(com.abhi.musicapp.ui.theme.SheetFill)) {
+                        com.abhi.musicapp.ui.UsageTime.Range.entries.forEach { r ->
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text(r.label, fontFamily = mono, fontSize = 14.sp, color = if (r == range) Orangs else InkBlack) },
+                                onClick = { range = r; open = false })
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -112,7 +132,8 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                         ) {
                             Icon(androidx.compose.ui.res.painterResource(iconRes),
                                 contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack, modifier = Modifier.size(15.dp))
-                            Text(label, fontFamily = mono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack)
+                            // With large text the buttons go icon-only so "Theme" never gets cut off.
+                            if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.1f) Text(label, fontFamily = mono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack)
                         }
                     }
                 }

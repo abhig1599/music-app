@@ -74,7 +74,7 @@ fun CentreDisc(
 ) {
     val animated by animateFloatAsState(
         if (flipped) 180f else 0f,
-        if (reducedMotion) snap<Float>() else tween<Float>(560, easing = FastOutSlowInEasing), label = "coin",
+        if (reducedMotion) snap<Float>() else tween<Float>(420, easing = FastOutSlowInEasing), label = "coin",
     )
     val rot = fixtureRotation ?: animated
     val front = frontFacing(rot)

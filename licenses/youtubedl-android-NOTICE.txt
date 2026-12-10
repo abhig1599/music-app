@@ -1,0 +1,14 @@
+YouTube playlist downloads in "just music" use:
+
+- yt-dlp (https://github.com/yt-dlp/yt-dlp), The Unlicense. Downloaded and updated at runtime from its official
+  GitHub releases (stable channel).
+- youtubedl-android (https://github.com/JunkFood02/youtubedl-android), GNU General Public License v3.0, which
+  bundles a Python runtime to run yt-dlp on Android.
+
+Because youtubedl-android is GPL-3.0, builds of this app that include it are distributed under GPL-3.0 terms:
+the complete corresponding source is this repository. Full licence text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+The library is used only in app/src/main/java/com/abhi/musicapp/download/YtDlpEngine.kt, behind the
+DownloadEngine interface, so it can be replaced without touching the rest of the app.
+
+Downloading from YouTube is limited by YouTube's Terms of Service; use it only for audio you have the right to save.

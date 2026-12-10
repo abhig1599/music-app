@@ -105,6 +105,14 @@ internal fun ReaderField(value: String, onChange: (String) -> Unit, hint: String
         }
         if (secret && value.isNotEmpty()) Text(if (shown) "Hide" else "Show", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText,
             modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { shown = !shown }.padding(8.dp))
+        // Keys and addresses are long: one tap puts the clipboard in (trimmed), instead of typing them out.
+        if (secret || url) {
+            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
+            Text("Paste", fontFamily = GeistMono, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = com.abhi.musicapp.ui.theme.OnAccent,
+                modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(6.dp)).background(Orangs)
+                    .clickable { clip.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onChange) }
+                    .padding(horizontal = 10.dp, vertical = 6.dp).testTag("paste_$tag"))
+        }
     }
 }
 
@@ -203,7 +211,7 @@ internal fun ReaderOnboardingStep(onDone: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Text("Enable Reader", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = InkBlack)
         Spacer(Modifier.height(12.dp))
-        Text("Enter your Google Gemini API key to turn on “Read Now”: the app reads your PDFs and text files aloud as a track.\nYou can create a key for free in Google AI Studio; Google sets the limits.",
+        Text("Enter your Google Gemini API key to turn on “Read Now”: the app reads your PDFs, Word, Google Docs and text files aloud as a track.\nYou can create a key for free in Google AI Studio; Google sets the limits.",
             fontFamily = GeistMono, fontSize = 12.sp, color = InkBlack, lineHeight = 16.sp)
         Spacer(Modifier.height(4.dp))
         GeminiKeyLink()
@@ -296,7 +304,7 @@ fun ReadNowScreen(onBack: () -> Unit, fixtureApiName: String? = null, designComp
                 }
                 Spacer(Modifier.height(12.dp))
                 if (form.kind == ReaderKind.GEMINI) { GeminiKeyLink(); Spacer(Modifier.height(6.dp)) }
-                else { Text("Any OpenAI-compatible service with a speech endpoint (/audio/speech). Custom APIs read .txt files; PDFs need Gemini.",
+                else { Text("Any OpenAI-compatible service with a speech endpoint (/audio/speech). Custom APIs read Word, Google Docs, OpenDocument, RTF and text files; PDFs need Gemini.",
                     fontFamily = GeistMono, fontSize = 11.sp, color = GrayText); Spacer(Modifier.height(10.dp)) }
                 ReaderFormFields(form)
                 Spacer(Modifier.height(16.dp))
@@ -312,7 +320,7 @@ fun ReadNowScreen(onBack: () -> Unit, fixtureApiName: String? = null, designComp
 
 /**
  * Read Doc (Figma "Upload Doc."): tracks made so far (each with days left and play), a dashed drop zone to pick a
- * PDF or text file (40 MB max), Clear All and Read Now. Read Now shows progress in place and plays the track when done.
+ * PDF, Word, Google Docs, OpenDocument, RTF or text file (40 MB max; nothing else is accepted), Clear All and Read Now. Read Now shows progress in place and plays the track when done.
  */
 @Composable
 fun ReadDocScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onOpenSettings: () -> Unit) {
@@ -322,7 +330,16 @@ fun ReadDocScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onOpenSettings: 
     val state by ReadNowEngine.state.collectAsState()
     val api by ReaderConfig.current
     var picked by remember { mutableStateOf<Uri?>(null) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) { picked = uri; ReadNowEngine.dismiss() } }
+    var pickError by remember { mutableStateOf<String?>(null) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            // Limiter: only accepted document kinds get through, checked by the real type and the extension.
+            val name = ReadNowEngine.describe(ctx, uri).first
+            if (com.abhi.musicapp.reader.DocumentFiles.kindOf(name, ctx.contentResolver.getType(uri)) == null) {
+                picked = null; pickError = "\u201C$name\u201D isn't a document. Pick a PDF, Word, Google Docs, OpenDocument, RTF or text file."
+            } else { picked = uri; pickError = null; ReadNowEngine.dismiss() }
+        }
+    }
     val play: (com.abhi.musicapp.reader.ReadItem) -> Unit = { it ->
         val song = com.abhi.musicapp.library.Song(it.mediaId, it.title, "Read Now", it.durationMs, Uri.parse(it.uri))
         com.abhi.musicapp.playback.PlayerManager.playAll(listOf(song), 0); onOpenPlayer()
@@ -350,18 +367,19 @@ fun ReadDocScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onOpenSettings: 
                     drawRoundRect(ink, cornerRadius = androidx.compose.ui.geometry.CornerRadius(24.dp.toPx()),
                         style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx()))))
                 }
-                .clickable(enabled = state !is ReadNowEngine.State.Working) { pick.launch(arrayOf("application/pdf", "text/plain")) }
+                .clickable(enabled = state !is ReadNowEngine.State.Working) { pick.launch(com.abhi.musicapp.reader.DocumentFiles.PICKER_TYPES) }
                 .testTag("uploadDoc"), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
                     Icon(painterResource(R.drawable.hi_read_doc), null, tint = GrayText, modifier = Modifier.size(28.dp))
                     Spacer(Modifier.height(8.dp))
                     val doc = picked?.let { ReadNowEngine.describe(ctx, it) }
                     Text(doc?.first ?: "Upload Your Document", fontSize = 17.sp, color = InkBlack, maxLines = 2, textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
-                    Text(doc?.let { if (it.second > 0) "%.1f MB · tap to change".format(it.second / 1048576f) else "Tap to change" } ?: "PDF or text · 40 MB max size",
+                    Text(doc?.let { if (it.second > 0) "%.1f MB · tap to change".format(it.second / 1048576f) else "Tap to change" } ?: "PDF, Word, Google Docs or text · 40 MB max",
                         fontFamily = GeistMono, fontSize = 13.sp, color = GrayText)
                 }
             }
             Spacer(Modifier.height(8.dp))
+            pickError?.let { Text(it, fontFamily = GeistMono, fontSize = 12.sp, color = Color(0xFFE5484D)) }
             when (val s = state) {
                 is ReadNowEngine.State.Working -> {
                     Column(Modifier.fillMaxWidth()) {
@@ -377,8 +395,9 @@ fun ReadDocScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onOpenSettings: 
                 else -> {}
             }
             WideAction("Clear All", primary = false, enabled = items.isNotEmpty() && state !is ReadNowEngine.State.Working) { ReadNowEngine.clearAll(ctx) }
-            if (api == null) WideAction("Add an API to read", primary = true) { onOpenSettings() }
-            else if (state is ReadNowEngine.State.Working) WideAction("Cancel", primary = true) { ReadNowEngine.cancel() }
+            if (api == null && state !is ReadNowEngine.State.Working) Text("Reads on the phone with its own voice, no internet needed. For a more natural voice (and scanned PDFs), add a Gemini key in Settings > Read Now.",
+                fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, modifier = Modifier.clickable { onOpenSettings() })
+            if (state is ReadNowEngine.State.Working) WideAction("Cancel", primary = true) { ReadNowEngine.cancel() }
             else WideAction("Read Now", primary = true, enabled = picked != null) { picked?.let { ReadNowEngine.start(ctx, it) } }
         }
     }

@@ -189,6 +189,7 @@ fun LyricsSheet(mediaId: Long, title: String, onDismiss: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(mediaId) {
         text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             if (mediaId < 0) null else com.abhi.musicapp.library.EmbeddedLyrics.read(ctx, android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId))
+                ?: com.abhi.musicapp.download.DownloadedLyrics.read(ctx, mediaId) // timed lyrics that came with a YouTube download
         }
         loaded = true
     }
@@ -205,7 +206,7 @@ fun LyricsSheet(mediaId: Long, title: String, onDismiss: () -> Unit) {
                 Spacer(Modifier.height(12.dp))
                 Text("No lyrics in this file", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
                 Spacer(Modifier.height(6.dp))
-                Text("Lyrics show here when they are saved inside the song file (MP3 lyrics tag). Timed lyrics follow the music.",
+                Text("Lyrics show here when they are saved inside the song file, or came with a download. Timed lyrics follow the music.",
                     fontSize = 13.sp, color = com.abhi.musicapp.ui.theme.GrayText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
                 Box(Modifier.clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Raised).clickable {

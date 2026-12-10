@@ -200,6 +200,27 @@ object PlayerManager {
 
     fun toggleShuffle() { val c = controller ?: return; c.shuffleModeEnabled = !c.shuffleModeEnabled; _queueState.value = queueSnapshot(); pushState() }
 
+    /** How the list plays, chosen in the player menu: one choice covering shuffle and repeat together. */
+    enum class PlayMode { IN_ORDER, REPEAT_ALL, REPEAT_ONE, SHUFFLE }
+
+    fun playModeOf(m: Modes): PlayMode = when {
+        m.repeat == Player.REPEAT_MODE_ONE -> PlayMode.REPEAT_ONE
+        m.shuffle -> PlayMode.SHUFFLE
+        m.repeat == Player.REPEAT_MODE_ALL -> PlayMode.REPEAT_ALL
+        else -> PlayMode.IN_ORDER
+    }
+
+    fun setPlayMode(mode: PlayMode) {
+        val c = controller ?: return
+        c.shuffleModeEnabled = mode == PlayMode.SHUFFLE
+        c.repeatMode = when (mode) {
+            PlayMode.IN_ORDER -> Player.REPEAT_MODE_OFF
+            PlayMode.REPEAT_ONE -> Player.REPEAT_MODE_ONE
+            PlayMode.REPEAT_ALL, PlayMode.SHUFFLE -> Player.REPEAT_MODE_ALL // shuffle keeps going through the whole list
+        }
+        _queueState.value = queueSnapshot(); pushState()
+    }
+
     /** Off -> repeat all -> repeat one -> off, as in Apple Music. */
     fun cycleRepeat() {
         val c = controller ?: return

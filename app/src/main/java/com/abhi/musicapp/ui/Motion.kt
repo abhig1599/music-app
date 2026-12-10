@@ -39,9 +39,9 @@ fun reducedMotion(): Boolean {
  */
 object MotionSpec {
     const val TAP_MS = 100
-    const val SHEET_IN_MS = 260
-    const val SHEET_OUT_MS = 220
-    const val ROW_STAGGER_MS = 20
+    const val SHEET_IN_MS = 220
+    const val SHEET_OUT_MS = 170
+    const val ROW_STAGGER_MS = 15
     /** Rows that stagger in; later rows arrive with the last of these. */
     const val STAGGERED_ROWS = 5
     /** Ease used for anything that enters: fast start, long soft landing. */

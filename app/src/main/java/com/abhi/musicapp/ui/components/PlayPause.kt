@@ -64,6 +64,9 @@ fun PlayPauseButton(
     size: Dp = 63.dp,
     glyph: Dp = 18.dp,
     reducedMotion: Boolean = false,
+    /** Glyph only (no filled circle), e.g. on the dark mini player; [plainColor] is the glyph colour. */
+    plain: Boolean = false,
+    plainColor: androidx.compose.ui.graphics.Color = PureWhite,
 ) {
     val t by animateFloatAsState(
         targetValue = if (isPlaying) 0f else 1f,
@@ -77,12 +80,12 @@ fun PlayPauseButton(
             .pressScale()
             .size(size)
             .clip(CircleShape)
-            .background(bg)
+            .background(if (plain) androidx.compose.ui.graphics.Color.Transparent else bg)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onToggle)
             .semantics { contentDescription = if (isPlaying) "Pause" else "Play" },
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(Modifier.size(glyph)) { drawPlayPause(t, fg) }
+        Canvas(Modifier.size(glyph)) { drawPlayPause(t, if (plain) plainColor else fg) }
     }
 }
 

@@ -40,7 +40,7 @@ fun SleepTimerBar(state: SleepState, now: Long, reducedMotion: Boolean = false, 
         contentKey = { variant(it) },
         transitionSpec = {
             if (reducedMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-            else (fadeIn(tween(220, delayMillis = 60)) + scaleIn(tween(260, easing = MotionSpec.EnterEasing), initialScale = 0.96f)) togetherWith fadeOut(tween(140))
+            else (fadeIn(tween(160, delayMillis = 30)) + scaleIn(tween(260, easing = MotionSpec.EnterEasing), initialScale = 0.96f)) togetherWith fadeOut(tween(140))
         },
         contentAlignment = Alignment.Center,
         label = "sleepVariant",
@@ -71,7 +71,7 @@ fun GlobalSleepBar(visibleHere: Boolean, reducedMotion: Boolean) {
     if (state != SleepState.Off) last[0] = state
     AnimatedVisibility(
         visible = visibleHere && state != SleepState.Off,
-        enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(MotionSpec.SHEET_IN_MS, easing = MotionSpec.EnterEasing), expandFrom = Alignment.Top) + fadeIn(tween(220, delayMillis = 60)),
+        enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(MotionSpec.SHEET_IN_MS, easing = MotionSpec.EnterEasing), expandFrom = Alignment.Top) + fadeIn(tween(160, delayMillis = 30)),
         exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(MotionSpec.SHEET_OUT_MS, easing = MotionSpec.ExitEasing), shrinkTowards = Alignment.Top) + fadeOut(tween(140)),
     ) {
         Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), contentAlignment = Alignment.Center) {

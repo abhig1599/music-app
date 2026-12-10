@@ -17,6 +17,8 @@ android {
         versionName = "0.1.9-test.1"
         // The per-deck PCM capture tap exists ONLY in builds invoked with -PpcmTap=true (the emulator transition
         // smoke). Every candidate APK is built without it: no tap in the audio chain, nothing to arm, nothing to inherit.
+        // Native code (the download engine's Python) only for real phones (arm) and the CI emulator (x86_64).
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         buildConfigField("boolean", "PCM_TAP", project.hasProperty("pcmTap").toString())
     }
 
@@ -36,13 +38,15 @@ android {
         // coexist with the already-installed cand-0.1.0 app and never touch its data.
         debug {
             applicationIdSuffix = ".test"
-            resValue("string", "app_name", "Music App Test")
+            resValue("string", "app_name", "just music")
         }
         release {
-            resValue("string", "app_name", "Music App")
+            resValue("string", "app_name", "just music")
             isMinifyEnabled = false
         }
     }
+    // yt-dlp's bundled Python ships as native libraries that must be extracted on install.
+    packaging { jniLibs { useLegacyPackaging = true } }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -78,6 +82,11 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
+    // YouTube playlist download engine: yt-dlp (self-updated from its GitHub releases at runtime) on a bundled
+    // Python, via youtubedl-android (GPL-3.0, see licenses/). Used only behind download/DownloadEngine.kt.
+    implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")
+    // Read Doc: PDF text extraction on the phone (Apache-2.0), so documents can be read with no API key.
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("junit:junit:4.13.2")

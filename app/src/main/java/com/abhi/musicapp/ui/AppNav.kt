@@ -39,7 +39,7 @@ object Routes {
     const val THEMES = "themes"
     const val RINGTONE = "ringtone"
     const val BACKUP = "backup"
-    const val DOWNLOADS = "downloads"
+    const val DOWNLOADS = "downloads?source=youtube"
     const val FOLDERS = "folders"
     fun folders(name: String?) = "folders" + (name?.let { "?folder=" + android.net.Uri.encode(it) } ?: "")
     const val RECYCLE = "recycle"
@@ -89,7 +89,8 @@ fun AppNav() {
                 onOpenPlayer = { nav.navigate(Routes.PLAYER) },
                 onOpenSearch = { nav.navigate(Routes.SEARCH) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
+                onOpenDownloads = { nav.navigate("downloads/queue") }, // the Download button: what you have downloaded and what is in progress
+                onOpenDownloadSource = { spotify -> nav.navigate(if (spotify) "downloads?source=spotify" else Routes.DOWNLOADS) },
                 onOpenFolders = { name -> nav.navigate(Routes.folders(name)) },
                 onOpenPlaylist = { name -> nav.navigate(Routes.playlistDetail(name)) },
                 onOpenReadDoc = { nav.navigate(Routes.READ_DOC) },
@@ -144,7 +145,12 @@ fun AppNav() {
             )
         }
         screen(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
-        screen(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }) }
+        screen("downloads?source={source}", arguments = listOf(androidx.navigation.navArgument("source") { defaultValue = "youtube" })) { entry ->
+            DownloadsScreen(onBack = { nav.popBackStack() }, onOpenQueue = { nav.navigate("downloads/queue") },
+                startWithSpotify = entry.arguments?.getString("source") == "spotify")
+        }
+        screen("downloads/queue") { com.abhi.musicapp.ui.screens.DownloadQueueScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+            onAddPlaylist = { nav.navigate(Routes.DOWNLOADS) }) }
         screen(
             "folders?folder={folder}",
             arguments = listOf(androidx.navigation.navArgument("folder") { nullable = true; defaultValue = null }),
@@ -167,7 +173,7 @@ fun AppNav() {
 }
 
 private val NavEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
-private const val NAV_MS = 320
+private const val NAV_MS = 240 // quick enough to feel immediate, long enough to read as forward/back
 
 private fun navSlide(@Suppress("UNUSED_PARAMETER") enter: Boolean, forward: Boolean): androidx.compose.animation.EnterTransition =
     androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(NAV_MS, easing = NavEase)) { w -> if (forward) w else -w / 4 } +

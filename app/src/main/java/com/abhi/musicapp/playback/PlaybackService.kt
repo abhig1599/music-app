@@ -35,6 +35,7 @@ class PlaybackService : MediaSessionService() {
         crossfader = Crossfader(this, player, { buildPlayer() }, { p -> session.player = p; exo = p }, { p -> onTrackChanged(p) }, phasePlanOf = { currentPhasePlan() }, mixPlanOf = { currentMixPlan() }).also { f -> f.contentEndOf = { uri, dur -> currentTailIdentity?.takeIf { it.uri == uri && it.durationMs == dur && it == tailRevalidatedFor }?.let { validatedContentEnd } }; f.start() }
         playbackHandler.post(analysisReconcile)
         beatProbe = com.abhi.musicapp.analysis.BeatProbe.register(this) // debug builds only
+        com.abhi.musicapp.download.DownloadProbe.register(this) // debug builds only
     }
     private var beatProbe: android.content.BroadcastReceiver? = null
 

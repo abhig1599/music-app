@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- Light icon (Group 12.svg ground); the night variant in values-night follows the phone's dark mode. -->
+    <color name="ic_launcher_background">#FAF9F5</color>
 </resources>

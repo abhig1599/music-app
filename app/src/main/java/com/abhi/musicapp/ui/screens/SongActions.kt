@@ -57,7 +57,7 @@ fun SongActionsSheet(song: Song, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     var addTo by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
-    androidx.compose.runtime.LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(800); onDismiss() } }
+    androidx.compose.runtime.LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(600); onDismiss() } }
     if (addTo) { AddToPlaylistSheet(song.id) { onDismiss() }; return }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetFill, tonalElevation = 0.dp, scrimColor = Scrim,

@@ -76,3 +76,24 @@ Apple Music is scored for playing your own files (no catalogue); Lark is scored 
 4. **Albums** view (data is already read).
 5. **Verify AutoMix by ear** with the transition log (`adb logcat -s XFADE TransitionAnalysis`), then tune.
 6. Home-screen widget, volume booster with a limiter, Wi-Fi transfer.
+
+## Final rating round (2026-12-11, after downloads, reader, AutoMix fix, speed fixes)
+
+Scores are for **playing music on an Android phone**, 1 to 10, my judgement. Streaming apps are scored with
+their catalogue; local players on local files.
+
+| App | Score | Why |
+|---|---|---|
+| Spotify | 9.0 | Huge catalogue, best recommendations and social features, very polished. Weak for your own files. |
+| Apple Music (Android) | 8.0 | Lossless, synced lyrics, AutoMix, clean design; the Android app is behind the iPhone one. |
+| Lark Player | 7.0 | The most features for local files (video, booster, Wi-Fi transfer, Drive backup); busy UI. |
+| OnePlus Music (stock) | 6.0 | Clean and fast, but basic: few transitions, little customisation. |
+| Nothing (phones ship YouTube Music, not their own full player) | — | Not rated: no standalone Nothing music player to compare, as far as I can verify. |
+| **just music (ours)** | **7.5** | Distinct design and motion, AutoMix-style transitions, YouTube playlist download, document reader, good queue and sleep timer. Missing likes, recents, albums, widget, video. |
+
+What would take ours to 8.5+:
+1. Liked songs and Recently played / added shelves (daily-use features every rival has).
+2. Albums view and full-screen synced lyrics with .lrc import.
+3. Home-screen widget and lock-screen polish.
+4. A listening pass on AutoMix with real song pairs, then tuning.
+5. Measure and trim the last 150 ms hitch when the player first opens.

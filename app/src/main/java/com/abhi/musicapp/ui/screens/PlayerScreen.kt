@@ -14,6 +14,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
 import com.abhi.musicapp.ui.tapOrHold
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -375,7 +377,6 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp),
             )
         }
-        listOf(84.dp, 155.dp, 226.dp).forEach { x -> Box(Modifier.offset(x, 654.dp - shrink).size(72.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Panel)) }
         Row(
             modifier = Modifier.offset(89.dp, (659.dp - shrink)),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,6 +422,27 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                 modifier = Modifier.offset { androidx.compose.ui.unit.IntOffset(298.dp.roundToPx(), (bottom - com.abhi.musicapp.ui.components.railHeight(modeItems.size)).roundToPx()) })
         }
         if (overlay == 1) Column((if (landscape) Modifier.align(Alignment.TopEnd).padding(top = 56.dp, end = 24.dp).heightIn(max = maxHeight - 64.dp).verticalScroll(rememberScrollState()) else Modifier.offset(134.dp, 94.dp)).width(232.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(sheet)) {
+            // Play mode: four icon buttons in one row (how the list plays), styled like the theme picker.
+            val modes by PlayerManager.modes.collectAsState()
+            val current = if (fixture != null) PlayerManager.PlayMode.IN_ORDER else PlayerManager.playModeOf(modes)
+            Row(Modifier.fillMaxWidth().padding(8.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Panel).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(
+                    Triple(PlayerManager.PlayMode.IN_ORDER, com.abhi.musicapp.R.drawable.hi_queue, "Play in order"),
+                    Triple(PlayerManager.PlayMode.REPEAT_ALL, com.abhi.musicapp.R.drawable.hi_repeat, "Repeat all"),
+                    Triple(PlayerManager.PlayMode.REPEAT_ONE, com.abhi.musicapp.R.drawable.hi_repeat_one, "Repeat one"),
+                    Triple(PlayerManager.PlayMode.SHUFFLE, com.abhi.musicapp.R.drawable.hi_shuffle, "Shuffle"),
+                ).forEach { (m, icon, label) ->
+                    val on = m == current
+                    Box(Modifier.weight(1f).height(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                        .background(if (on) Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable(onClickLabel = label) { if (fixture == null) PlayerManager.setPlayMode(m) }
+                        .semantics { contentDescription = label; selected = on }.testTag("playmode_$label"),
+                        contentAlignment = Alignment.Center) {
+                        Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
             // All seven entries are wired to real behaviour. "Delete" means remove-from-library only (Recycle Bin): the audio file is never touched.
             listOf("Sleep Time", "Add to playlist", "Share", "Speed", "Remove from library", "Equaliser", "Lyrics").forEach { t ->
                 val off = false

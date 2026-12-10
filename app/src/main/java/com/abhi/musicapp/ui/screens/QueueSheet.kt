@@ -198,7 +198,11 @@ fun QueueSheetContent(
             }
             if (items.isEmpty()) Text("Nothing is queued. Play a song or open a playlist first.", fontSize = 14.sp, color = GrayText)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                ReorderColumn(items, rowHeight = ((ROW_DP + ROW_GAP_DP) * fs).dp, onMove = onMove) { e, i, handle, dragging ->
+                // Rows are only built for an open sheet: none while it is parked (that cost 2-3 s when a song opened the
+                // player with a long queue), the first dozen during the slide-up, all of them once it has landed.
+                val landed = sheetT.value >= 1f && visible
+                val rows = when { hidden -> emptyList(); landed -> items; else -> items.take(12) }
+                ReorderColumn(rows, rowHeight = ((ROW_DP + ROW_GAP_DP) * fs).dp, onMove = onMove) { e, i, handle, dragging ->
                     val r = reveal[i.coerceAtMost(reveal.size - 1)].value
                     QueueRow(e, i, current, isPlaying, if (modes.shuffle) null else handle, dragging, fs, onPlay,
                         Modifier.graphicsLayer { alpha = r; translationY = (1f - r) * 16.dp.toPx() })
