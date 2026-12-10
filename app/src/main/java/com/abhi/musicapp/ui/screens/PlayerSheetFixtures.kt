@@ -60,7 +60,7 @@ import com.abhi.musicapp.ui.theme.PureWhite
 enum class PlayerSheet { Menu, FocusOpen, DeviceOpen, AddToPlaylist, NewPlaylist, Speed, Delete, LyricsEmpty, Lyrics, Queue }
 
 private val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
-private val SheetBg = Color(0xFFF0F0F0)
+private val SheetBg: Color @androidx.compose.runtime.Composable get() = com.abhi.musicapp.ui.theme.SheetFill
 
 @Composable
 fun PlayerSheetFixture(kind: PlayerSheet) {
@@ -68,13 +68,13 @@ fun PlayerSheetFixture(kind: PlayerSheet) {
         PlayerScreen(onBack = {}, initialOverlay = when (kind) { PlayerSheet.Menu -> 1; PlayerSheet.FocusOpen -> 2; PlayerSheet.DeviceOpen -> 3; else -> 0 }, fixture = PlayerUiState(title = "Malcolm Todd - Earrings", artist = "", isPlaying = true,
             positionMs = 61_000L, durationMs = 192_000L, hasTrack = true))
         val dim = kind == PlayerSheet.NewPlaylist || kind == PlayerSheet.Delete
-        if (dim) Box(Modifier.fillMaxSize().background(Color(0x66000000)))
+        if (dim) Box(Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Scrim))
         when (kind) {
             PlayerSheet.Menu, PlayerSheet.FocusOpen, PlayerSheet.DeviceOpen -> Unit // rendered by PlayerScreen itself (real overlay)
             PlayerSheet.NewPlaylist -> Card(338.dp, 170.dp) {
                 Text("New playlist", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkBlack)
                 Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF7F7F7)).border(1.dp, GrayLight, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(com.abhi.musicapp.ui.theme.Raised).border(1.dp, GrayLight, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
                     Text("Playlist Name...", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText)
                 }
                 Spacer(Modifier.height(10.dp))
@@ -130,7 +130,7 @@ fun PlayerSheetFixture(kind: PlayerSheet) {
                             }
                             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(32.dp).clip(CircleShape).background(GrayLight), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Search, null, tint = InkBlack, modifier = Modifier.size(16.dp)) }
-                                Box(Modifier.size(32.dp).clip(CircleShape).background(InkBlack), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, tint = PureWhite, modifier = Modifier.size(18.dp)) }
+                                Box(Modifier.size(32.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Contrast), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Add, null, tint = com.abhi.musicapp.ui.theme.OnContrast, modifier = Modifier.size(18.dp)) }
                             }
                         }
                         PlayerSheet.Lyrics -> Column {

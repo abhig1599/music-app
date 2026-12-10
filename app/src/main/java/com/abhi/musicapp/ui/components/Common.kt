@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.abhi.musicapp.ui.components
 
 import com.abhi.musicapp.ui.pressScale
@@ -5,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,7 +68,7 @@ fun IconTile(icon: ImageVector, contentDescription: String, onClick: () -> Unit,
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(24.dp))
-            .background(PureWhite)
+            .background(com.abhi.musicapp.ui.theme.Palette.raised)
             .clickable(onClick = onClick)
             .padding(28.dp),
         contentAlignment = Alignment.Center,
@@ -79,7 +81,7 @@ fun IconTile(icon: ImageVector, contentDescription: String, onClick: () -> Unit,
 @Composable
 fun FilterChip(label: String, count: String?, active: Boolean, onClick: () -> Unit) {
     val bg = if (active) Orangs else SurfaceSoft
-    val fg = if (active) PureWhite else InkBlack
+    val fg = if (active) com.abhi.musicapp.ui.theme.OnAccent else InkBlack
     Row(
         modifier = Modifier
             .height(37.dp)
@@ -92,19 +94,32 @@ fun FilterChip(label: String, count: String?, active: Boolean, onClick: () -> Un
         Text(label, color = fg, fontSize = 16.sp, maxLines = 1, softWrap = false, fontFamily = com.abhi.musicapp.ui.theme.GeistMono)
         if (count != null) {
             Spacer(Modifier.width(2.dp))
-            Text(count, color = if (active) PureWhite else GrayText, fontSize = 11.sp,
+            Text(count, color = if (active) com.abhi.musicapp.ui.theme.OnAccent.copy(alpha = 0.7f) else GrayText, fontSize = 11.sp,
                 modifier = Modifier.offset(y = (-6).dp))
         }
     }
 }
 
-/** Song row card: artwork thumb, title, subtitle, trailing slot. */
+/** The Figma "music icons" marks (frame 110:1029), used as art when a song or playlist has no cover. Same key, same mark. */
+private val MUSIC_BLOBS = intArrayOf(
+    com.abhi.musicapp.R.drawable.music_blob_1, com.abhi.musicapp.R.drawable.music_blob_2, com.abhi.musicapp.R.drawable.music_blob_3,
+    com.abhi.musicapp.R.drawable.music_blob_4, com.abhi.musicapp.R.drawable.music_blob_5, com.abhi.musicapp.R.drawable.music_blob_6,
+    com.abhi.musicapp.R.drawable.music_blob_7, com.abhi.musicapp.R.drawable.music_blob_8,
+)
+
+@androidx.annotation.DrawableRes
+fun musicBlob(key: Any?): Int = MUSIC_BLOBS[Math.floorMod(key.hashCode(), MUSIC_BLOBS.size)]
+
+/** Song row card: artwork thumb, title, subtitle, trailing slot. [active] marks the playing row (its mark turns orange, as in Figma). */
 @Composable
 fun SongRow(
     title: String,
     subtitle: String,
     trailing: @Composable () -> Unit,
     onClick: () -> Unit,
+    active: Boolean = false,
+    /** Long-press: the song's actions (play next, add to queue, playlist, share). Null = no long-press. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -112,8 +127,8 @@ fun SongRow(
             .padding(horizontal = 20.dp, vertical = 3.dp) // Figma: rows 351 wide at x20, gap 6
             .clip(RoundedCornerShape(10.dp))
             .background(com.abhi.musicapp.ui.theme.FigmaWhite)
-            .border(1.dp, Color(0xFFD3D3D1), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .border(1.dp, com.abhi.musicapp.ui.theme.Palette.hairline, RoundedCornerShape(10.dp))
+            .then(if (onLongClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier.clickable(onClick = onClick))
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -124,8 +139,8 @@ fun SongRow(
                 .background(GrayLight),
             contentAlignment = Alignment.Center,
         ) {
-            // His thumbs are album photos (not shipped); neutral tile stands in.
-            Icon(Icons.Filled.MusicNote, contentDescription = null, tint = Orangs)
+            // No cover: one of his Figma music marks, muted, orange only for the row that is playing.
+            Icon(androidx.compose.ui.res.painterResource(musicBlob(title)), contentDescription = null, tint = if (active) Orangs else GrayText, modifier = Modifier.size(34.dp))
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
@@ -235,8 +250,9 @@ fun MiniPlayer(
     darkVariant: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = if (darkVariant) InkBlack else Orangs
-    val fg = if (darkVariant) PureWhite else InkBlack
+    val bg = if (darkVariant) com.abhi.musicapp.ui.theme.Contrast else Orangs
+    val fg = if (darkVariant) com.abhi.musicapp.ui.theme.OnContrast else InkBlack
+    val edge = if (darkVariant && com.abhi.musicapp.ui.theme.Palette.isDark) com.abhi.musicapp.ui.theme.Palette.hairline else androidx.compose.ui.graphics.Color.Transparent
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -245,6 +261,7 @@ fun MiniPlayer(
             .pressScale(0.97f)
             .clip(RoundedCornerShape(14.dp))
             .background(bg)
+            .border(1.dp, edge, RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -266,7 +283,7 @@ fun MiniPlayer(
                 fontFamily = com.abhi.musicapp.ui.theme.GeistMono,
             )
             Spacer(Modifier.width(12.dp))
-            Icon(Icons.Filled.Pause, contentDescription = "Pause", tint = PureWhite)
+            Icon(Icons.Filled.Pause, contentDescription = "Pause", tint = fg)
         } else {
             Text("Pause", color = fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.weight(1f))

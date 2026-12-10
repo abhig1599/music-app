@@ -103,6 +103,18 @@ object LibraryRepository {
 
     /** Songs the app shows: everything MediaStore lists minus folders hidden in Settings > Visibility. Every list, search and queue uses this. */
     fun querySongs(context: Context): List<Song> = BinStore.filterRemoved(VisibilityStore.filterVisible(queryAllSongs(context), VisibilityStore(context).hidden()), BinStore(context).removedIds())
+        .also { lastSongs = it }
+
+    /**
+     * The library as last read (by Home, search or any list), so a screen can draw at once and refresh in the background
+     * instead of blocking the UI thread on a full MediaStore query. Null until the first read.
+     */
+    @Volatile var lastSongs: List<Song>? = null
+        private set
+
+    /** Off the UI thread: a fresh read of the library. */
+    suspend fun querySongsAsync(context: Context): List<Song> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { querySongs(context) }
 
     /** Unfiltered library, only for Settings > Visibility (so a hidden folder stays listed and can be shown again). */
     fun queryAllSongs(context: Context): List<Song> {
@@ -114,6 +126,9 @@ object LibraryRepository {
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATE_ADDED,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.TRACK,
         ) + (if (hasRel) listOf(MediaStore.Audio.Media.RELATIVE_PATH) else emptyList())).toTypedArray()
         val songs = mutableListOf<Song>()
         context.contentResolver.query(
@@ -127,16 +142,23 @@ object LibraryRepository {
             val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
             val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
             val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val addedCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATE_ADDED)
+            val albumCol = cursor.getColumnIndex(MediaStore.Audio.Media.ALBUM)
+            val trackCol = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
             val relCol = if (hasRel) cursor.getColumnIndex(MediaStore.Audio.Media.RELATIVE_PATH) else -1
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idCol)
                 songs += Song(
                     id = id,
                     title = cursor.getString(titleCol) ?: "Unknown",
-                    artist = cursor.getString(artistCol) ?: "Unknown artist",
+                    // MediaStore reports untagged files as "<unknown>"; show plain words instead.
+                    artist = cleanArtist(cursor.getString(artistCol)),
                     durationMs = cursor.getLong(durCol),
                     uri = ContentUris.withAppendedId(collection, id),
                     folder = if (relCol >= 0) (cursor.getString(relCol) ?: "").trimEnd('/') else "",
+                    dateAdded = if (addedCol >= 0) cursor.getLong(addedCol) else 0L,
+                    album = if (albumCol >= 0) cleanArtist(cursor.getString(albumCol)) else "",
+                    track = if (trackCol >= 0) cursor.getInt(trackCol) % 1000 else 0,
                 )
             }
         }
@@ -149,4 +171,10 @@ object LibraryRepository {
             .groupBy { it.folder }
             .map { (path, list) -> path.substringAfterLast('/') to list }
             .sortedBy { it.first.lowercase() }
+
+    /** "" for MediaStore's "<unknown>" (and blanks), the tag otherwise. Rows show "Unknown artist" for "". */
+    internal fun cleanArtist(raw: String?): String {
+        val a = raw?.trim().orEmpty()
+        return if (a.isEmpty() || a.equals("<unknown>", ignoreCase = true)) "" else a
+    }
 }

@@ -94,6 +94,10 @@ fun HomeScreen(
     onOpenFolders: (String?) -> Unit,
     onOpenPlaylist: (String) -> Unit,
     fixture: com.abhi.musicapp.playback.PlayerUiState? = null,
+    /** Read Doc tile: documents read aloud by the reader API. */
+    onOpenReadDoc: () -> Unit = {},
+    /** Artists tab row: that artist's songs ("" = untagged). */
+    onOpenArtist: (String) -> Unit = {},
     /** Render-only: supply library contents so the shipped layout (not the design fixture) renders in tests without MediaStore. */
     songsFixture: List<Song>? = null,
     /** Render-only: Figma 'Home page- update avilable' shows an orange header pill. No updater exists, so the app never sets this. */
@@ -102,9 +106,10 @@ fun HomeScreen(
     downloadRingFixture: Boolean = false,
 ) {
     var chip by remember { mutableIntStateOf(0) }
+    var songActions by remember { mutableStateOf<Song?>(null) }
     var showSort by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    var songs by remember { mutableStateOf<List<Song>>(songsFixture ?: emptyList()) }
+    var songs by remember { mutableStateOf<List<Song>>(songsFixture ?: LibraryRepository.lastSongs ?: emptyList()) }
     val livePlayerState by PlayerManager.state.collectAsState()
     val playerState = fixture ?: livePlayerState
     var reload by remember { mutableIntStateOf(0) }
@@ -120,7 +125,7 @@ fun HomeScreen(
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(scanNotice) { if (scanNotice != null) { kotlinx.coroutines.delay(3500); scanNotice = null } }
     LaunchedEffect(reload) {
-        songs = songsFixture ?: LibraryRepository.querySongs(context)
+        songs = songsFixture ?: LibraryRepository.querySongsAsync(context)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -134,8 +139,9 @@ fun HomeScreen(
             "All" to songs.size.toString().padStart(2, '0'),
             "Folders" to LibraryRepository.folders(songs).size.toString().padStart(2, '0'),
             "Playlist" to remember(reload) { com.abhi.musicapp.library.PlaylistStore(context).load().size }.toString().padStart(2, '0'),
-            "Artists" to null, // no artists view exists; chip is visual only
+            "Artists" to remember(songs) { artistsOf(songs).size }.toString().padStart(2, '0'),
         )
+        val artists = remember(songs) { artistsOf(songs) }
         // Figma Frame 4: one white 475x46 pill (r10, 1px D3D3D1 stroke, pad 6, gap 12) holding the
         // chips; it overflows the 390 frame, so "Artists" is clipped there too (kept as reference).
         // User confirmed (2026-11-03): this bar slides horizontally to reveal further categories.
@@ -149,16 +155,32 @@ fun HomeScreen(
             } else when (chip) {
                 1 -> realFolders
                 2 -> remember(reload, chip) { com.abhi.musicapp.library.PlaylistStore(context).load().map { it.name to "${it.songIds.count { id -> songs.any { s -> s.id == id } }} songs" } }
+                3 -> artists.map { (a, l) -> a.ifEmpty { "Unknown artist" } to "${l.size} song${if (l.size == 1) "" else "s"}" }
                 else -> emptyList()
             }
 
+    if (!designFixture && !updateAvailableFixture) LaunchedEffect(Unit) { com.abhi.musicapp.update.AppUpdater.check(context) }
+    com.abhi.musicapp.library.SongSort.load(context)
+    val sortOrder by com.abhi.musicapp.library.SongSort.order
+    val sorted = remember(songs, sortOrder, playerState.mediaId) {
+        com.abhi.musicapp.library.SongSort.apply(songs, sortOrder) { id -> com.abhi.musicapp.library.PlayCounts.get(context, id) }
+    }
     // Bottom inset while the mini player is up: the pinned bar overlays the page, so the last list row
     // must be able to scroll fully clear of it (pixel review 2026-11-24: Track 30 hid behind the bar).
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (playerState.hasTrack) 96.dp else 0.dp)) {
+    // Figma blocks are Gray-light (D9D9D9) holding "White" (F0F0F0) circles; Ink keeps the same order: charcoal panel, raised circles.
+    val blockBg = com.abhi.musicapp.ui.theme.themed(com.abhi.musicapp.ui.theme.Palette.dimTick, com.abhi.musicapp.ui.theme.Palette.panel)
+    val circleBg = com.abhi.musicapp.ui.theme.FigmaWhite // Figma per-use fill style "White" READ on Search circle (63x63 r31.5 pad 20/19); other circles ASSUMED same
+    // After a new sort the list jumps to the first song, so the new order is what you see (not wherever you had scrolled).
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val firstSort = remember { arrayOf(true) }
+    LaunchedEffect(sortOrder) {
+        if (firstSort[0]) { firstSort[0] = false; return@LaunchedEffect }
+        chip = 0
+        listState.animateScrollToItem(3)
+    }
+    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = if (playerState.hasTrack) 96.dp else 0.dp)) {
         // Measured from his Figma home frame (390x844 dp, 68%-zoom crop rescaled 1:1):
         // header centre y~65, mosaic y 110-272 / 289-450, chips y 471-507, list from y 528.
-        val blockBg = com.abhi.musicapp.ui.theme.GrayLight
-        val circleBg = com.abhi.musicapp.ui.theme.FigmaWhite // Figma per-use fill style "White" READ on Search circle (63x63 r31.5 pad 20/19); other circles ASSUMED same
         val monoFont = com.abhi.musicapp.ui.theme.GeistMono
         item {
         Spacer(Modifier.height(46.dp))
@@ -168,14 +190,14 @@ fun HomeScreen(
         ) {
             Text("Playlist", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack)
             Spacer(Modifier.weight(1f))
-            Text(
-                when { updateAvailableFixture -> "Update available"; designFixture -> "Up to date"; else -> "Not checked" }, fontFamily = monoFont, fontSize = 15.sp, color = InkBlack, // shipped: no update check exists, so no "Up to date" claim (design fixtures keep Figma text)
-                modifier = Modifier
-                    .alpha(if (!designFixture && !updateAvailableFixture) 0.5f else 1f)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                    .background(if (updateAvailableFixture) com.abhi.musicapp.ui.theme.Orangs else blockBg)
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-            )
+            // Update pill: only when GitHub has a newer build (fixtures keep the Figma frames' text).
+            if (!(designFixture && !updateAvailableFixture)) {
+                val update by com.abhi.musicapp.update.AppUpdater.state.collectAsState()
+                val shown = if (updateAvailableFixture) com.abhi.musicapp.update.AppUpdater.State.Available("0.2.0", "", null, 0L) else update
+                com.abhi.musicapp.ui.components.UpdatePill(shown,
+                    onDownload = { if (!updateAvailableFixture) com.abhi.musicapp.update.AppUpdater.download(context) },
+                    onInstall = { com.abhi.musicapp.update.AppUpdater.install(context) })
+            }
         }
         Spacer(Modifier.height(26.dp))
 
@@ -191,16 +213,16 @@ fun HomeScreen(
             ) {
                 Column {
                     Row {
-                        CircleTile(Icons.Filled.Search, "Search", onOpenSearch, circleBg, Modifier.size(63.dp))
+                        CircleTile(com.abhi.musicapp.R.drawable.hi_search, "Search", onOpenSearch, circleBg, Modifier.size(63.dp))
                         Spacer(Modifier.width(12.dp))
-                        CircleTile(Icons.Filled.Sort, "Sort", { showSort = true }, circleBg, Modifier.size(63.dp))
+                        CircleTile(com.abhi.musicapp.R.drawable.hi_sort, "Sort", { showSort = true }, circleBg, Modifier.size(63.dp))
                     }
                     Spacer(Modifier.height(12.dp))
                     Row {
-                        CircleTile(Icons.Filled.Settings, "Settings", onOpenSettings, circleBg, Modifier.size(63.dp))
+                        CircleTile(com.abhi.musicapp.R.drawable.hi_settings, "Settings", onOpenSettings, circleBg, Modifier.size(63.dp))
                         Spacer(Modifier.width(12.dp))
                         val ringColor = com.abhi.musicapp.ui.theme.Orangs
-                        CircleTile(Icons.Filled.Download, "Downloads", onOpenDownloads, circleBg,
+                        CircleTile(com.abhi.musicapp.R.drawable.hi_download, "Downloads", onOpenDownloads, circleBg,
                             Modifier.size(63.dp).then(if (downloadRingFixture) Modifier.drawWithContent {
                                 drawContent()
                                 val w = 3.dp.toPx()
@@ -238,7 +260,7 @@ fun HomeScreen(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Folder, contentDescription = if (scanning) "Scanning for songs" else "Scan device",
+                    Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_folder_sync), contentDescription = if (scanning) "Scanning for songs" else "Scan device",
                         tint = InkBlack, modifier = Modifier.size(24.dp))
                 }
             }
@@ -252,7 +274,7 @@ fun HomeScreen(
                     .width(162.dp).fillMaxHeight()
                     .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
                     .background(blockBg)
-                    .then(if (designFixture) Modifier.clickable { } else Modifier), // shipped: Read Now is unavailable, no inert click target
+                    .clickable { onOpenReadDoc() },
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Spacer(Modifier.height(32.dp))
@@ -260,12 +282,11 @@ fun HomeScreen(
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier.size(64.dp)
-                        .then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier) // shipped: unavailable (no Reader exists)
-                        .clip(CircleShape).background(InkBlack),
+                        .clip(CircleShape).background(com.abhi.musicapp.ui.theme.Contrast).clickable { onOpenReadDoc() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Videocam, contentDescription = if (fixture == null) "Read Now (unavailable)" else "Read Now",
-                        tint = androidx.compose.ui.graphics.Color.White, modifier = Modifier.size(26.dp))
+                    Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_read_doc), contentDescription = "Read Doc",
+                        tint = com.abhi.musicapp.ui.theme.OnContrast, modifier = Modifier.size(26.dp))
                 }
                 Spacer(Modifier.height(17.dp))
             }
@@ -281,32 +302,36 @@ fun HomeScreen(
             ) {
                 // His frame shows two brand-style circular buttons here; brand marks are not bundled,
                 // so generic icons stand in until his assets are exported.
-                CircleTile(Icons.Filled.ChatBubbleOutline, if (!designFixture) "Lyrics (unavailable)" else "Lyrics", {}, circleBg, Modifier.size(63.dp).then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier))
-                CircleTile(Icons.Filled.Videocam, if (!designFixture) "Video (unavailable)" else "Video", {}, circleBg, Modifier.size(63.dp).then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier))
+                CircleTile(com.abhi.musicapp.R.drawable.hi_spotify, if (!designFixture) "Spotify (unavailable)" else "Spotify", {}, circleBg, Modifier.size(63.dp).then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier))
+                CircleTile(com.abhi.musicapp.R.drawable.hi_youtube, if (!designFixture) "YouTube (unavailable)" else "YouTube", {}, circleBg, Modifier.size(63.dp).then(if (!designFixture) Modifier.alpha(0.5f).semantics { disabled() } else Modifier))
             }
         }
         Spacer(Modifier.height(16.dp))
 
         }
         item {
-        Row(
-            Modifier.fillMaxWidth().testTag("categoryBar")
-                .horizontalScroll(rememberScrollState()),
-            verticalAlignment = Alignment.CenterVertically,
+        // Category bar: the container is the page width (same 20dp margins as the rows); only the chips scroll
+        // inside it, and a fade at the edge shows there is more to the right (and to the left once scrolled).
+        val barShape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+        val barBg = com.abhi.musicapp.ui.theme.Palette.sheet
+        val barScroll = rememberScrollState()
+        Box(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(46.dp).testTag("categoryBarFrame")
+                .clip(barShape).background(barBg)
+                .border(1.dp, com.abhi.musicapp.ui.theme.Palette.hairline, barShape),
         ) {
-            Spacer(Modifier.width(20.dp))
             Row(
-                modifier = Modifier.requiredWidth(475.dp).height(46.dp)
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                    .background(androidx.compose.ui.graphics.Color.White)
-                    .border(1.dp, androidx.compose.ui.graphics.Color(0xFFD3D3D1), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
-                    .padding(6.dp),
+                Modifier.fillMaxSize().testTag("categoryBar").horizontalScroll(barScroll).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 chips.forEachIndexed { i, c -> FilterChip(c.first, c.second, active = chip == i) { chip = i } }
             }
-            Spacer(Modifier.width(20.dp))
+            val fadeW = 36.dp
+            if (barScroll.canScrollForward) Box(Modifier.align(Alignment.CenterEnd).width(fadeW).fillMaxHeight()
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(barBg.copy(alpha = 0f), barBg))))
+            if (barScroll.canScrollBackward) Box(Modifier.align(Alignment.CenterStart).width(fadeW).fillMaxHeight()
+                .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(barBg, barBg.copy(alpha = 0f)))))
         }
 
         Spacer(Modifier.height(16.dp))
@@ -316,20 +341,19 @@ fun HomeScreen(
         // List content follows the active chip. "All" shows the real on-device
         // library (empty -> demo placeholder rows until permission/scan lands).
         if (chip == 0 && songs.isNotEmpty()) {
-            items(songs.size) { i ->
-                    val song = songs[i]
+            items(sorted.size) { i ->
+                    val song = sorted[i]
                     SongRow(
                         title = song.title,
-                        subtitle = song.artist,
+                        subtitle = song.artist.ifBlank { "Unknown artist" },
                         trailing = {
-                            if (playerState.title == song.title && playerState.isPlaying) {
-                                Icon(Icons.Filled.GraphicEq, contentDescription = "Playing", tint = Orangs)
-                            } else {
-                                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GrayText)
-                            }
+                            // Songs carry no arrow: tapping plays, nothing opens. Only the playing song gets the orange mark.
+                            if (playerState.title == song.title && playerState.isPlaying) com.abhi.musicapp.ui.components.NowPlayingGlyph(playing = true)
                         },
+                        active = playerState.title == song.title && playerState.isPlaying,
+                        onLongClick = { songActions = song },
                         onClick = {
-                            PlayerManager.playAll(songs, i)
+                            PlayerManager.playAll(sorted, i)
                             onOpenPlayer()
                         },
                     )
@@ -356,15 +380,17 @@ fun HomeScreen(
                         subtitle = sub,
                         trailing = {
                             if (chip == 0 && playerState.hasTrack && playerState.isPlaying && (playerState.title == title || (designFixture && i == 0))) { // design fixture: Figma song-playing frames show an orange indicator on row 1 (read 20:46); base frame shows chevrons
-                                Icon(Icons.Filled.GraphicEq, contentDescription = "Playing", tint = Orangs)
-                            } else {
-                                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GrayText)
+                                com.abhi.musicapp.ui.components.NowPlayingGlyph(playing = true)
+                            } else if (chip != 0) {
+                                Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_chevron_right), contentDescription = null, tint = GrayText) // folders and playlists open a list
                             }
                         },
+                        active = chip == 0 && playerState.hasTrack && playerState.isPlaying && (playerState.title == title || (designFixture && i == 0)),
                         onClick = {
                             when (chip) {
                                 1 -> onOpenFolders(title)
                                 2 -> onOpenPlaylist(title)
+                                3 -> onOpenArtist(artists.getOrNull(i)?.first ?: title)
                                 else -> onOpenPlayer()
                             }
                         },
@@ -391,16 +417,23 @@ fun HomeScreen(
     scanNotice?.let { msg ->
         Box(
             Modifier.align(Alignment.BottomCenter).padding(bottom = if (playerState.hasTrack) 110.dp else 40.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(InkBlack)
+                .clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp)).background(com.abhi.musicapp.ui.theme.Contrast)
                 .padding(horizontal = 18.dp, vertical = 12.dp)
                 .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }.testTag("scanNotice"),
-        ) { Text(msg, color = androidx.compose.ui.graphics.Color.White, fontSize = 15.sp, fontFamily = com.abhi.musicapp.ui.theme.GeistMono) }
+        ) { Text(msg, color = com.abhi.musicapp.ui.theme.OnContrast, fontSize = 15.sp, fontFamily = com.abhi.musicapp.ui.theme.GeistMono) }
     }
 
+    songActions?.let { SongActionsSheet(it) { songActions = null } }
     if (showSort) {
         ModalBottomSheet(
             onDismissRequest = { showSort = false },
-            sheetState = rememberModalBottomSheetState(),
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = com.abhi.musicapp.ui.theme.SheetFill,
+            contentColor = InkBlack,
+            tonalElevation = 0.dp,
+            scrimColor = com.abhi.musicapp.ui.theme.Scrim,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 12.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.themed(com.abhi.musicapp.ui.theme.Palette.panel, com.abhi.musicapp.ui.theme.Palette.dimTick))) },
         ) {
             SortSheetContent(onDone = { showSort = false })
         }
@@ -411,7 +444,7 @@ fun HomeScreen(
 /** Circular icon button used inside his grey home blocks. */
 @Composable
 private fun CircleTile(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @androidx.annotation.DrawableRes icon: Int,
     label: String,
     onClick: () -> Unit,
     bg: androidx.compose.ui.graphics.Color,
@@ -421,7 +454,7 @@ private fun CircleTile(
         modifier = modifier.pressScale().clip(CircleShape).background(bg).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = label, tint = InkBlack, modifier = Modifier.size(24.dp))
+        Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = label, tint = InkBlack, modifier = Modifier.size(24.dp))
     }
 }
 
@@ -491,26 +524,24 @@ private fun GridTile(
  *  Row pitch ~39dp is estimated from the 68% view. Selection is visual only: not yet wired to list order. */
 @Composable
 fun SortSheetContent(onDone: () -> Unit) {
-    val options = listOf("Newest", "Most Played", "A to Z", "Artist", "Long Duration", "Sort Duration")
-    var selected by remember { mutableIntStateOf(0) }
-    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 32.dp)) {
+    // Figma "Sort" (47:14214): title, then the options in Geist Mono; the active one is orange with a tick. Picking applies at once.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val current by com.abhi.musicapp.library.SongSort.order
+    Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 28.dp)) {
         Text("Audio Sort", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = InkBlack)
-        Spacer(Modifier.height(14.dp))
-        options.forEachIndexed { i, opt ->
+        Spacer(Modifier.height(12.dp))
+        com.abhi.musicapp.library.SortOrder.entries.forEach { o ->
+            val on = o == current
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(39.dp)
-                    .clickable { selected = i; onDone() }
-                    .padding(horizontal = 10.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                    .background(if (on) com.abhi.musicapp.ui.theme.Raised else androidx.compose.ui.graphics.Color.Transparent)
+                    .clickable { com.abhi.musicapp.library.SongSort.set(ctx, o); onDone() }
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    opt, fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 13.sp,
-                    color = if (selected == i) Orangs else InkBlack.copy(alpha = 0.7f),
-                    modifier = Modifier.weight(1f),
-                )
-                if (selected == i) Icon(Icons.Filled.Sort, null, tint = Orangs, modifier = Modifier.size(16.dp))
+                Text(o.label, fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 15.sp,
+                    color = if (on) Orangs else InkBlack, modifier = Modifier.weight(1f))
+                if (on) Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_tick), null, tint = Orangs, modifier = Modifier.size(18.dp))
             }
         }
     }

@@ -109,12 +109,12 @@ class NarrowPhoneShotTest {
     @Test fun homeShippedScrolledMiniPlayerPinned() {
         composeRule.setContent { FitDesignWidth { MusicAppTheme { bg { HomeScreen({}, {}, {}, {}, {}, {}, fixture = track, songsFixture = libraryFixture()) }() } } }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Not checked").assertIsDisplayed() // header pill visible before scrolling
+        composeRule.onNodeWithContentDescription("Search").assertIsDisplayed() // header block visible before scrolling
         repeat(4) { composeRule.onRoot().performTouchInput { swipeUp() }; composeRule.waitForIdle() }
-        composeRule.onNodeWithText("Not checked").assertDoesNotExist() // header scrolled away with the page
-        composeRule.onNodeWithText("Track 30").assertIsDisplayed() // list actually scrolled to the bottom
+        composeRule.onNodeWithContentDescription("Search").assertDoesNotExist() // header scrolled away with the page
+        composeRule.onNodeWithText("Track 01").assertIsDisplayed() // list actually scrolled to the bottom (Newest first: Track 01 is last)
         composeRule.onNodeWithText("Tera Naam Japdi Phiran", substring = true).assertIsDisplayed() // mini player stayed pinned
-        val rowBottom = composeRule.onNodeWithText("Track 30").getBoundsInRoot().bottom
+        val rowBottom = composeRule.onNodeWithText("Track 01").getBoundsInRoot().bottom
         val barTop = composeRule.onNodeWithTag("miniPlayer").getBoundsInRoot().top // whole container incl. margins, not its text
         org.junit.Assert.assertTrue("last row must clear the pinned player (row bottom $rowBottom, player top $barTop)", rowBottom <= barTop)
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_home_shipped_scrolled.png")

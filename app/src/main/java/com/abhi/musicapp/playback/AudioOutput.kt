@@ -80,8 +80,69 @@ object AudioOutput {
         return true
     }
 
+    /** One output the user can pick: a real connected device, grouped by kind. */
+    data class Option(val id: Int, val kind: OutputKind, val label: String, internal val device: AudioDeviceInfo?)
+
+    /** Device id the user picked in the app, or null for the system's own choice. */
+    @Volatile var selectedId: Int? = null
+        private set
+
+    /**
+     * Outputs media can be sent to right now, like a phone call's speaker/earpiece switch: the phone speaker always,
+     * plus each connected wired, USB and Bluetooth device. The earpiece is left out: Android does not route music there.
+     */
+    fun options(context: Context): List<Option> {
+        val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val seen = HashSet<String>()
+        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).mapNotNull { d ->
+            val kind = classifyOutput(d.type)
+            if (kind == OutputKind.UNKNOWN || kind == OutputKind.PHONE) return@mapNotNull null
+            if (d.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE || d.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO) return@mapNotNull null
+            val label = outputLabel(kind, d.productName?.toString())
+            if (!seen.add("$kind|$label")) return@mapNotNull null
+            Option(d.id, kind, label, d)
+        }.sortedBy { it.kind.ordinal }
+    }
+
+    /** Send playback to [option] (null = let Android choose). Applies to the playing deck and any deck a crossfade starts. */
+    fun select(option: Option?): Boolean {
+        selectedId = option?.id
+        preferredDevice = option?.device
+        speakerPreferred = option?.kind == OutputKind.SPEAKER
+        val p = PlaybackService.exo ?: return false
+        p.setPreferredAudioDevice(option?.device)
+        return true
+    }
+
+    /**
+     * The output to show on the closed button: the user's pick while that device is still connected, otherwise what
+     * Android reports as routed (Android 13+), otherwise unknown.
+     */
+    fun active(context: Context, opts: List<Option> = options(context)): OutputKind {
+        val sel = selectedId
+        if (sel != null) {
+            val o = opts.firstOrNull { it.id == sel }
+            if (o != null) return o.kind
+            selectedId = null; preferredDevice = null // picked device went away: back to the system's choice
+        }
+        return current(context)
+    }
+
     fun isMuted(): Boolean = PlaybackService.crossfader?.muted ?: false
 
     /** In-app mute: player volume 0 (the phone's media volume is untouched). */
     fun setMuted(mute: Boolean) { PlaybackService.crossfader?.setMuted(mute) }
+}
+
+/** Short label for an output chip: the device's own name for Bluetooth/USB when it has one, else its kind. */
+internal fun outputLabel(kind: OutputKind, productName: String?): String {
+    val name = productName?.trim().orEmpty()
+    return when (kind) {
+        OutputKind.SPEAKER -> "Speaker"
+        OutputKind.PHONE -> "Phone"
+        OutputKind.WIRED_HEADPHONES -> "Wired"
+        OutputKind.BLUETOOTH -> name.ifEmpty { "Bluetooth" }
+        OutputKind.USB -> name.ifEmpty { "USB" }
+        OutputKind.UNKNOWN -> "Output"
+    }
 }

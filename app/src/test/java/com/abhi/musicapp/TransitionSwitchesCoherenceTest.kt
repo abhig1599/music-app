@@ -2,7 +2,7 @@ package com.abhi.musicapp
 
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,41 +14,26 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-// The two Song Transitions switches must stay coherent (0.1.7 allowed AutoMix on with Crossfade
-// off, a state that mixes nothing): AutoMix on forces Crossfade on; Crossfade off drops AutoMix.
-// Fixture mode starts both off and touches no persisted settings.
+// Song Transitions is one choice, as in Apple Music: Off / Crossfade / AutoMix. Only Crossfade shows the
+// duration slider. Fixture mode starts at Off and touches no persisted settings.
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], instrumentedPackages = ["androidx.loader.content"], qualifiers = "w390dp-h844dp")
 class TransitionSwitchesCoherenceTest {
     @get:Rule val rule = createComposeRule()
 
-    private val xOnCopy = "The next song starts before this one ends"
-    private val xOffCopy = "Off. Songs play one after the other"
-    private val aOffCopy = "Off. The overlap is a plain crossfade for the set time. Turning this on also turns Crossfade on."
+    private fun pick(label: String) = rule.onNodeWithTag("transition_$label").performScrollTo().performClick()
 
-    private fun toggle(title: String) =
-        rule.onNodeWithText(title).performScrollTo().performClick()
-
-    @Test fun autoMixOnForcesCrossfadeOn() {
+    @Test fun oneStyleAtATime() {
         rule.setContent { MusicAppTheme { SettingsScreen(onBack = {}, fixture = true, startExpanded = true) } }
         rule.waitForIdle()
-        rule.onNode(hasText(xOffCopy)).assertExists()
-        rule.onNode(hasText(aOffCopy)).assertExists()
-        toggle("AutoMix (beta)")
-        rule.waitForIdle()
-        rule.onNode(hasText(xOnCopy)).assertExists() // Crossfade came on with it
-        rule.onNode(hasText(xOffCopy)).assertDoesNotExist()
-    }
-
-    @Test fun crossfadeOffDropsAutoMix() {
-        rule.setContent { MusicAppTheme { SettingsScreen(onBack = {}, fixture = true, startExpanded = true) } }
-        rule.waitForIdle()
-        toggle("AutoMix (beta)") // both on
-        rule.waitForIdle()
-        toggle("Crossfade")
-        rule.waitForIdle()
-        rule.onNode(hasText(xOffCopy)).assertExists()
-        rule.onNode(hasText(aOffCopy)).assertExists() // AutoMix fell with it
+        rule.onNode(hasText("Songs play one after another with no transition.")).assertExists()
+        rule.onNode(hasText("Crossfade duration")).assertDoesNotExist()
+        pick("Crossfade"); rule.waitForIdle()
+        rule.onNode(hasText("The current song fades out while the next one fades in.")).assertExists()
+        rule.onNode(hasText("Crossfade duration")).assertExists()
+        pick("AutoMix"); rule.waitForIdle()
+        rule.onNode(hasText("Albums played in order stay gapless", substring = true)).assertExists()
+        rule.onNode(hasText("Crossfade duration")).assertDoesNotExist() // the slider belongs to Crossfade only
     }
 }

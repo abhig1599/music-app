@@ -3,6 +3,7 @@ package com.abhi.musicapp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.abhi.musicapp.playback.PlayerUiState
 import com.abhi.musicapp.ui.screens.HomeScreen
@@ -31,7 +32,7 @@ class HomeStateTest {
         rule.onNodeWithContentDescription("Playing").assertDoesNotExist()
         rule.onNodeWithText("Song name in a line...").assertDoesNotExist()
         rule.onNodeWithText("Up to date").assertDoesNotExist()
-        rule.onNodeWithText("Not checked").assertExists()
+        rule.onNodeWithTag("updatePill").assertDoesNotExist() // no update known: nothing in the header
     }
 
     @Test fun baseFixtureHasNoPlayingIndicatorOrMiniPlayer() {
@@ -58,8 +59,8 @@ class HomeStateTest {
     @Test fun shippedHomeUnavailableTilesAreDisabled() {
         rule.setContent { MusicAppTheme { HomeScreen({}, {}, {}, {}, {}, {}) } }
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Read Now (unavailable)").assertExists()
-        rule.onNodeWithContentDescription("Lyrics (unavailable)").assertExists()
+        rule.onNodeWithContentDescription("Read Doc").assertExists()
+        rule.onNodeWithContentDescription("Spotify (unavailable)").assertExists()
     }
 
     @Test fun playlistDetailEmptyStateWhenSongsNotResolvable() {

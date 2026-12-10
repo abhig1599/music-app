@@ -30,12 +30,11 @@ class PlaylistUiTest {
         rule.setContent { MusicAppTheme { AddToPlaylistSheet(songId = 7L) { done = true } } }
         rule.onNodeWithText("New playlist").performClick()
         rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Gym")
-        rule.onNodeWithText("Create").performClick()
+        rule.onNodeWithText("Create & add").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Add to the\nGym").assertExists()
-        assertEquals(false, done)
-        rule.onNodeWithText("Back").performClick()
-        rule.waitForIdle()
+        rule.onNodeWithText("Added to Gym").assertExists() // then the sheet closes on its own
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        assertEquals(true, done)
         val p = PlaylistStore(ctx).load().single()
         assertEquals("Gym", p.name)
         assertEquals(listOf(7L), p.songIds)

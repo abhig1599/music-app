@@ -158,7 +158,8 @@ class Crossfader(
                 }
             }
         }
-        override fun onShuffleModeEnabledChanged(enabled: Boolean) { if (enabled && incoming != null) cancel("shuffle enabled") }
+        // Toggling shuffle mid-transition changes what "next" is: drop this transition; the next one re-arms with the new order.
+        override fun onShuffleModeEnabledChanged(enabled: Boolean) { if (incoming != null) cancel("shuffle changed") }
         override fun onRepeatModeChanged(repeatMode: Int) { if (repeatMode == Player.REPEAT_MODE_ONE) cancel("repeat-one") }
         override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) { if (incoming != null) cancel("queue changed") }
     }
@@ -268,11 +269,14 @@ class Crossfader(
 
     private fun maybeBegin() {
         if (!transitionsAllowed(ctx) || !main.isPlaying) return
-        if (main.repeatMode == Player.REPEAT_MODE_ONE || main.shuffleModeEnabled || SleepTimer.isFinishingSong) return
+        // Shuffle is supported (the incoming deck copies the exact shuffle order); only repeat-one and "finish this song" skip transitions.
+        if (main.repeatMode == Player.REPEAT_MODE_ONE || SleepTimer.isFinishingSong) return
         val next = main.nextMediaItemIndex
         if (next == C.INDEX_UNSET) return
         val dur = mainEffectiveDurationMs()
         if (dur == C.TIME_UNSET || dur <= 0L) return
+        // Like Apple: an album played in order stays gapless (consecutive tracks of one album are not faded together).
+        if (isAlbumSequence(main.currentMediaItem?.mediaMetadata, main.getMediaItemAt(next).mediaMetadata)) return
         val speed = main.playbackParameters.speed
         val sp = if (speed > 0f) speed else 1f
         // Beat-aligned whole-bar plan (AutoMix opt-in): same content end, nothing audible skipped; any
@@ -319,7 +323,7 @@ class Crossfader(
         phaseTimerArmed = true
         if (!startTimer.arm(target,valid={
             incoming === inc && incomingPrepared && main.isPlaying && transitionsAllowed(ctx) && autoMixActive() && phasePlanOf()==p &&
-            !SleepTimer.isFinishingSong && main.repeatMode != Player.REPEAT_MODE_ONE && !main.shuffleModeEnabled &&
+            !SleepTimer.isFinishingSong && main.repeatMode != Player.REPEAT_MODE_ONE &&
             abs(main.playbackParameters.speed-phaseSpeed)<.0005f &&
             PhaseSchedule.canStart(main.currentPosition,p.startOutgoingMs,phaseSpeed)
         },start={
@@ -526,8 +530,35 @@ class Crossfader(
 @kotlin.OptIn(UnstableApi::class)
 internal fun configureIncoming(p: ExoPlayer, from: ExoPlayer, next: Int) {
     p.repeatMode = from.repeatMode
-    p.shuffleModeEnabled = from.shuffleModeEnabled
     // Same queue as the active player, starting at the next song, so after the swap next/previous behave exactly as before.
     p.setMediaItems((0 until from.mediaItemCount).map { from.getMediaItemAt(it) }, next, 0L)
+    if (from.shuffleModeEnabled) {
+        // Copy the exact shuffle order (not a new random one), so the songs after the swap are the ones the queue showed.
+        val order = shuffleOrderOf(from.currentTimeline)
+        if (order.size == from.mediaItemCount) p.setShuffleOrder(androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder(order, 0L))
+    }
+    p.shuffleModeEnabled = from.shuffleModeEnabled
+}
+
+/** The play order of a shuffled timeline as window indices, read by walking it with shuffle on. */
+internal fun shuffleOrderOf(t: androidx.media3.common.Timeline): IntArray {
+    if (t.isEmpty) return IntArray(0)
+    val out = ArrayList<Int>(t.windowCount)
+    var i = t.getFirstWindowIndex(true)
+    while (i != C.INDEX_UNSET && out.size < t.windowCount) { out.add(i); i = t.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, true) }
+    return out.toIntArray()
+}
+
+/**
+ * True when [next] is the following track of the same album (same album and artist, track number one higher), the
+ * case Apple leaves gapless. Unknown album or track numbers never count, so ordinary playlists still transition.
+ */
+internal fun isAlbumSequence(cur: androidx.media3.common.MediaMetadata?, next: androidx.media3.common.MediaMetadata?): Boolean {
+    val a = cur?.albumTitle?.toString()?.trim().orEmpty(); val b = next?.albumTitle?.toString()?.trim().orEmpty()
+    if (a.isEmpty() || !a.equals(b, ignoreCase = true)) return false
+    val aa = (cur?.albumArtist ?: cur?.artist)?.toString()?.trim().orEmpty(); val ba = (next?.albumArtist ?: next?.artist)?.toString()?.trim().orEmpty()
+    if (aa.isNotEmpty() && ba.isNotEmpty() && !aa.equals(ba, ignoreCase = true)) return false
+    val ta = cur?.trackNumber ?: return false; val tb = next?.trackNumber ?: return false
+    return tb == ta + 1
 }
 

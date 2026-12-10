@@ -423,3 +423,21 @@ Source read: Apple HIG Typography, https://developer.apple.com/design/human-inte
 - **"Mixing" indicator (his request, Apple Music reference).** While a transition is live - from the moment it is armed (the incoming deck is preparing; up to ~1.5 s before any audible overlap, matching the early indicator he referenced from Apple Music) until the swap or an abort, per the service-side Crossfader state, not a guess - the Player's source slot shows gradient "Mixing" with dots cycling 1..2..3 like a loading animation (static three dots under reduced motion and in fixtures). Audible overlap happens only during the ramp itself, never during preparation; the label covers the whole live window. Replaces "Local music"/source text only for that window; nothing else in the layout changed.
 - **XFADE diagnostics + debug PCM tap.** Logcat lines at arm/ramp/swap/abort with reasons, plus a TeeAudioProcessor gated by a -PpcmTap=true build property (PcmTap) that dumps each deck's PCM only when a pref is armed by the emulator smoke; built only with -PpcmTap=true (the transition smoke); candidate APKs never contain it in the audio chain. Logs of two decks are not by themselves proof of audible output - the PCM taps plus logged gains are the emulator-ceiling evidence, and the final audible verdict stays his phone test.
 - Not done now (his brief's later stages, researched, not promised): beat-phase alignment, phrase/structure-aware transition points, silence trimming, compatibility scoring. See docs/AUTOMIX_RESEARCH.md and the 2026-11-23 section of docs/MIXING_QA.md.
+
+## 2026-12-11 Ink theme, tactile dial and in-place Queue (user notes + Figma Queue frame)
+- DECIDED (user, 2026-12-11): the app opens in Ink (dark) by default; the exact Figma palette stays as Light in
+  Settings > Theme, and the choice is saved. Ink: ground 0E0E0D, panels 1B1B19, raised 242422, sheet 161615,
+  hairline 2D2C29, text EEE9E0 / 8E887E. Orange FF6603 only marks what is active. A fixed-seed grain sits on the
+  dial and sheets. All screens read colour roles from `MusicPalette` (Theme.kt) instead of fixed greys.
+- Timing rule (user): tap feedback 100 ms, sheet 260 ms in / 220 ms out, first five rows 20 ms apart
+  (`MotionSpec`). Starting points, to be tuned against the Blockit recording, which is not in the repo or Figma.
+- Dial: the ticks follow the finger with no easing; a soft haptic on grab, at each 15-degree anchor and at either
+  end; on release a short carry (capped at 2%) settles with a spring, and the dial holds the new spot until
+  playback reports it (no snap back to the old time).
+- Play/pause morphs bars into the triangle (critically damped spring, no bounce) and fades orange to the
+  contrast fill when paused.
+- Queue rebuilt to Figma 36:11945: sheet top at y 436, 24 radius, grabber 52x6, 26sp title, 72dp rows with
+  handle | divider | 50dp artwork | 14sp title | played check / orange playing mark / chevron. It opens over the
+  player (the player eases back 3.5%), rows follow the sheet, and the header drags down to close.
+- Artwork: device album art via MediaStore thumbnails (embedded picture below Android 10). Its tone lights the
+  dial from behind; across an AutoMix or crossfade handoff the tone blends over 2.4 s, a manual skip over 0.45 s.

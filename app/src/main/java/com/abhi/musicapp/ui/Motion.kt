@@ -33,13 +33,31 @@ fun reducedMotion(): Boolean {
     }
 }
 
-/** Soft press feedback: the element eases down to [pressedScale] while held and springs back with a slight overshoot. Does not consume touches. */
-fun Modifier.pressScale(pressedScale: Float = 0.93f): Modifier = composed {
+/**
+ * Timing rule for the whole app: the response is never slow, the settle can take its time.
+ * Tap feedback lands in [TAP_MS]; sheets travel in [SHEET_IN_MS]/[SHEET_OUT_MS]; list rows follow [ROW_STAGGER_MS] apart.
+ */
+object MotionSpec {
+    const val TAP_MS = 100
+    const val SHEET_IN_MS = 260
+    const val SHEET_OUT_MS = 220
+    const val ROW_STAGGER_MS = 20
+    /** Rows that stagger in; later rows arrive with the last of these. */
+    const val STAGGERED_ROWS = 5
+    /** Ease used for anything that enters: fast start, long soft landing. */
+    val EnterEasing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    /** Ease used for anything that leaves: gentle start, quick finish. */
+    val ExitEasing = androidx.compose.animation.core.CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+}
+
+/** Press feedback: the element sinks to [pressedScale] within [MotionSpec.TAP_MS] and returns without overshoot. Does not consume touches. */
+fun Modifier.pressScale(pressedScale: Float = 0.94f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val reduce = reducedMotion()
     val s by animateFloatAsState(
         targetValue = if (pressed && !reduce) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = if (pressed) androidx.compose.animation.core.tween(MotionSpec.TAP_MS, easing = MotionSpec.EnterEasing)
+            else spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium),
         label = "pressScale",
     )
     this

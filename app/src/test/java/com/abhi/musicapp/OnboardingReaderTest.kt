@@ -18,13 +18,14 @@ import com.abhi.musicapp.ui.theme.MusicAppTheme
 class OnboardingReaderTest {
     @get:Rule val rule = createComposeRule()
 
-    @Test fun shippedReaderStepHasNoFigmaSampleOrSetupPromise() {
+    @Test fun shippedReaderStepSetsUpGemini() {
         rule.setContent { MusicAppTheme { OnboardingScreen(onDone = {}, initialStep = 3) } }
+        rule.onNodeWithText("Enable Reader").assertExists()
+        rule.onNodeWithText("API Name").assertExists()
         rule.onNodeWithText("API Key").assertExists()
-        rule.onNodeWithText("API Key (....hmwg)").assertDoesNotExist()
-        rule.onNodeWithText("Enable Reader").assertDoesNotExist()
-        rule.onNodeWithText("Create Google Gemini API").assertDoesNotExist()
-        rule.onNodeWithText("Reader (unavailable)").assertExists()
+        rule.onNodeWithText("Create Google Gemini API key").assertExists() // opens aistudio.google.com/apikey
+        rule.onNodeWithText("Skip & Get Started").assertExists()
+        rule.onNodeWithText("Reader (unavailable)").assertDoesNotExist()
     }
 
     @Test fun fixtureKeepsFigmaOriginal() {

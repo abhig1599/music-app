@@ -78,13 +78,15 @@ object PlayerManager {
                 override fun onEvents(player: Player, events: Player.Events) {
                     if (events.contains(Player.EVENT_TIMELINE_CHANGED) ||
                         events.contains(Player.EVENT_MEDIA_ITEM_TRANSITION) ||
-                        events.contains(Player.EVENT_MEDIA_METADATA_CHANGED)) {
+                        events.contains(Player.EVENT_MEDIA_METADATA_CHANGED) ||
+                        events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                         _queueState.value = queueSnapshot()
                     }
                     pushState()
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     EqEngine.apply(context) // re-attach saved equaliser settings if the audio session changed
+                    mediaItem?.mediaId?.toLongOrNull()?.let { com.abhi.musicapp.library.PlayCounts.bump(context, it) } // "Most Played" sort
                     // Sleep timer "play last one to end": the song finished on its own, stop before the next one is heard.
                     val finished = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
@@ -120,18 +122,7 @@ object PlayerManager {
         }
         queue = songs
         c.setMediaItems(
-            songs.map {
-                MediaItem.Builder()
-                    .setUri(it.uri)
-                    .setMediaId(it.id.toString())
-                    .setMediaMetadata(
-                        MediaMetadata.Builder()
-                            .setTitle(it.title)
-                            .setArtist(it.artist)
-                            .build()
-                    )
-                    .build()
-            },
+            songs.map { itemOf(it) },
             startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0)),
             0L,
         )
@@ -189,16 +180,67 @@ object PlayerManager {
         }
     }
 
-    /** Current play queue as (mediaId, title, artist) plus the index being played; empty when nothing is loaded. */
+    private fun itemOf(s: Song): MediaItem = MediaItem.Builder()
+        .setUri(s.uri)
+        .setMediaId(s.id.toString())
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle(s.title)
+                .setArtist(s.artist)
+                .setAlbumTitle(s.album.ifEmpty { null })
+                .setTrackNumber(if (s.track > 0) s.track else null)
+                .build()
+        )
+        .build()
+
+    /** Shuffle on/off and repeat mode (Player.REPEAT_MODE_OFF / ALL / ONE), for the Queue's controls. */
+    data class Modes(val shuffle: Boolean = false, val repeat: Int = Player.REPEAT_MODE_OFF)
+    private val _modes = MutableStateFlow(Modes())
+    val modes: StateFlow<Modes> = _modes
+
+    fun toggleShuffle() { val c = controller ?: return; c.shuffleModeEnabled = !c.shuffleModeEnabled; _queueState.value = queueSnapshot(); pushState() }
+
+    /** Off -> repeat all -> repeat one -> off, as in Apple Music. */
+    fun cycleRepeat() {
+        val c = controller ?: return
+        c.repeatMode = when (c.repeatMode) { Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL; Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE; else -> Player.REPEAT_MODE_OFF }
+        pushState()
+    }
+
+    /** Insert right after the song playing now. Starts playback if nothing is loaded. */
+    fun playNext(song: Song) {
+        val c = controller ?: return playAll(listOf(song), 0)
+        if (c.mediaItemCount == 0) return playAll(listOf(song), 0)
+        val at = (c.currentMediaItemIndex + 1).coerceAtMost(c.mediaItemCount)
+        c.addMediaItem(at, itemOf(song))
+        if (queue.size + 1 == c.mediaItemCount) queue = queue.toMutableList().also { it.add(at.coerceAtMost(it.size), song) }
+    }
+
+    /** Append to the end of the queue. Starts playback if nothing is loaded. */
+    fun addToQueue(song: Song) {
+        val c = controller ?: return playAll(listOf(song), 0)
+        if (c.mediaItemCount == 0) return playAll(listOf(song), 0)
+        c.addMediaItem(itemOf(song))
+        if (queue.size + 1 == c.mediaItemCount) queue = queue + song
+    }
+
+    /** Window index for each row the Queue shows: play order (shuffled when shuffle is on). */
+    @Volatile private var displayOrder: IntArray = IntArray(0)
+
+    /** Current play queue as (mediaId, title, artist) in PLAY ORDER, plus the row being played; empty when nothing is loaded. */
     fun queueSnapshot(): Pair<List<Triple<String, String, String>>, Int> {
         val c = controller ?: return emptyList<Triple<String, String, String>>() to -1
-        val items = (0 until c.mediaItemCount).map { val m = c.getMediaItemAt(it); Triple(m.mediaId, m.mediaMetadata.title?.toString() ?: "", m.mediaMetadata.artist?.toString() ?: "") }
-        return items to c.currentMediaItemIndex
+        val order = if (c.shuffleModeEnabled) shuffleOrderOf(c.currentTimeline).takeIf { it.size == c.mediaItemCount } ?: IntArray(c.mediaItemCount) { it }
+            else IntArray(c.mediaItemCount) { it }
+        displayOrder = order
+        val items = order.map { val m = c.getMediaItemAt(it); Triple(m.mediaId, m.mediaMetadata.title?.toString() ?: "", m.mediaMetadata.artist?.toString() ?: "") }
+        return items to order.indexOf(c.currentMediaItemIndex)
     }
 
     /** Moves a queue item; the playing song keeps playing (Media3 moveMediaItem). Only the queue changes, no playlist or file. */
     fun moveQueueItem(from: Int, to: Int) {
         val c = controller ?: return
+        if (c.shuffleModeEnabled) return // rows are in shuffled play order; dragging is offered only with shuffle off
         if (from !in 0 until c.mediaItemCount || to !in 0 until c.mediaItemCount || from == to) return
         c.moveMediaItem(from, to)
         if (queue.size == c.mediaItemCount) queue = com.abhi.musicapp.ui.components.moveItem(queue, from, to)
@@ -208,8 +250,9 @@ object PlayerManager {
     /** Jump to a queue entry and play it. */
     fun playQueueIndex(index: Int) {
         val c = controller ?: return
-        if (index !in 0 until c.mediaItemCount) return
-        c.seekTo(index, 0L); c.play()
+        val window = displayOrder.getOrNull(index) ?: index
+        if (window !in 0 until c.mediaItemCount) return
+        c.seekTo(window, 0L); c.play()
     }
 
     fun next() = controller?.seekToNextMediaItem()
@@ -224,6 +267,7 @@ object PlayerManager {
 
     private fun pushState() {
         val c = controller ?: return
+        _modes.value = Modes(c.shuffleModeEnabled, c.repeatMode)
         val md = c.currentMediaItem?.mediaMetadata
         _state.value = PlayerUiState(
             title = md?.title?.toString() ?: "",

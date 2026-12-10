@@ -75,7 +75,8 @@ object TempoCache {
     /** Analysis-only decoded window. Timeline offset remains explicit so tail beats cannot be mistaken for head beats. */
     data class DecodedWindow(val samples: FloatArray, val sampleRate: Int, val startMs: Long)
     fun decodeWindow(c: Context, uri: Uri, startMs: Long, seconds: Int = MAX_SECONDS, cancelled: () -> Boolean = { false }): DecodedWindow? =
-        try { decodeRange(c, uri, startMs.coerceAtLeast(0L), seconds.coerceIn(1, MAX_SECONDS), cancelled)?.takeUnless { cancelled() } } catch (_: Exception) { null }
+        try { decodeRange(c, uri, startMs.coerceAtLeast(0L), seconds.coerceIn(1, MAX_SECONDS), cancelled)?.takeUnless { cancelled() } }
+        catch (e: Exception) { android.util.Log.w("TempoDecode", "decode failed: ${e.javaClass.simpleName}: ${e.message}"); null }
 
     private fun decode(c: Context, uri: Uri, cancelled: () -> Boolean): Pair<FloatArray, Int>? =
         decodeWindow(c, uri, 0L, MAX_SECONDS, cancelled)?.let { it.samples to it.sampleRate }
@@ -84,7 +85,7 @@ object TempoCache {
         val ex = MediaExtractor()
         try {
             ex.setDataSource(c, uri, null)
-            val idx = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null
+            val idx = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null.also { decodeWhy("no audio track") }
             ex.selectTrack(idx)
             val fmt = ex.getTrackFormat(idx)
             val startUs = Math.multiplyExact(startMs, 1000L)
@@ -119,7 +120,7 @@ object TempoCache {
                         if (count > 0) {
                             val sampleUs = info.presentationTimeUs + skip * 1_000_000L / sr
                             val first = firstSampleUs
-                            if (sampleUs < 0 || (first != null && !PcmTimeline.isContinuous(first, n, sampleUs, sr))) return null
+                            if (sampleUs < 0 || (first != null && !PcmTimeline.isContinuous(first, n, sampleUs, sr))) return null.also { decodeWhy("timestamp gap at ${sampleUs}us after $n samples (first ${first}us, rate $sr)") }
                             if (first == null) firstSampleUs = sampleUs
                             mono.copyInto(out, n, skip, skip + count); n += count
                         }
@@ -138,7 +139,7 @@ object TempoCache {
                 }
             }
             } finally { try { codec.stop() } catch (e: Exception) {}; codec.release() } // always freed, also on error or cancel
-            if (cancelled() || android.os.SystemClock.elapsedRealtime() >= deadline || n == 0) return null
+            if (cancelled() || android.os.SystemClock.elapsedRealtime() >= deadline || n == 0) return null.also { decodeWhy("cancelled=${cancelled()} n=$n deadline=${android.os.SystemClock.elapsedRealtime() >= deadline}") }
             return DecodedWindow(out.copyOf(n), sr, (firstSampleUs ?: startUs) / 1000L)
         } finally { ex.release() }
     }
@@ -158,7 +159,7 @@ object TempoCache {
         val ex = MediaExtractor()
         try {
             ex.setDataSource(c, uri, null)
-            val idx = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null
+            val idx = (0 until ex.trackCount).firstOrNull { ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null.also { decodeWhy("no audio track") }
             ex.selectTrack(idx)
             val fmt = ex.getTrackFormat(idx)
             val startUs = Math.multiplyExact(startMs, 1000L)
@@ -234,4 +235,6 @@ object TempoCache {
         return ((delta * rate + 999_999L) / 1_000_000L).coerceIn(0L, frames.toLong()).toInt()
     }
 
+
+    private fun decodeWhy(reason: String) { android.util.Log.i("TempoDecode", "window dropped: $reason") }
 }

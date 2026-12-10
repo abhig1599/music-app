@@ -33,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -50,7 +51,7 @@ import com.abhi.musicapp.ui.theme.GrayText
 import com.abhi.musicapp.ui.theme.InkBlack
 import com.abhi.musicapp.ui.theme.Orangs
 
-private val SheetFill = Color(0xFFF6F6F4)
+private val SheetFill: androidx.compose.ui.graphics.Color @androidx.compose.runtime.Composable get() = com.abhi.musicapp.ui.theme.Palette.sheet
 internal val SLEEP_PRESETS_MIN = listOf(10, 20, 30, 45, 60)
 internal val SPEED_CHOICES = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
@@ -68,13 +69,18 @@ internal fun customSleepMs(h: String, m: String): Long? {
 
 @Composable
 private fun BottomSheet(heightDp: Int, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    Box(Modifier.fillMaxSize().clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onDismiss() }) {
+    // Slides up from the bottom (260 ms) while the scrim fades in; the same sheet for sleep, speed and lyrics.
+    val enter = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { enter.animateTo(0f, androidx.compose.animation.core.tween(com.abhi.musicapp.ui.MotionSpec.SHEET_IN_MS, easing = com.abhi.musicapp.ui.MotionSpec.EnterEasing)) }
+    Box(Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Scrim.copy(alpha = com.abhi.musicapp.ui.theme.Scrim.alpha * (1f - enter.value))).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onDismiss() }) {
         Column(
-            Modifier.align(Alignment.BottomCenter).imePadding().fillMaxWidth().height(heightDp.dp).clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(SheetFill)
+            Modifier.align(Alignment.BottomCenter).imePadding().fillMaxWidth().height(heightDp.dp)
+                .graphicsLayer { translationY = enter.value * size.height }
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(SheetFill)
                 .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}
                 .padding(horizontal = 24.dp),
         ) {
-            Box(Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(width = 28.dp, height = 3.dp).clip(CircleShape).background(GrayLight))
+            Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Panel))
             Spacer(Modifier.height(16.dp))
             content()
         }
@@ -89,13 +95,11 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
     var custom by remember { mutableStateOf(false) }
     if (custom) { CustomSleepSheet(onDismiss = onDismiss, onBack = { custom = false }); return }
     BottomSheet(heightDp = 540, onDismiss = onDismiss) {
-        Text("Sleep timer", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
-        Spacer(Modifier.height(4.dp))
-        Text("When time is up: the music pauses, then this app closes after a 10 second countdown (tap x to cancel). The timer is lost if Android closes the app.", fontSize = 11.sp, color = Orangs)
-        Spacer(Modifier.height(8.dp))
+        Text("Sleep timer", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+        Spacer(Modifier.height(12.dp))
         @Composable fun row(label: String, selected: Boolean, onClick: () -> Unit) {
-            Row(Modifier.fillMaxWidth().height(40.dp).clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-                Text(label, fontFamily = GeistMono, fontSize = 13.sp, color = if (selected) Orangs else InkBlack, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(label, fontFamily = GeistMono, fontSize = 15.sp, color = if (selected) Orangs else InkBlack, modifier = Modifier.weight(1f))
                 if (selected) Icon(Icons.Filled.Check, null, tint = Orangs, modifier = Modifier.size(18.dp))
             }
         }
@@ -112,8 +116,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Play last one to end", fontFamily = GeistMono, fontSize = 13.sp, color = InkBlack)
-                Text("When time is up, the current song finishes first", fontSize = 11.sp, color = GrayText)
+                Text("Play last one to end", fontFamily = GeistMono, fontSize = 15.sp, color = InkBlack)
             }
             Switch(checked = lastToEnd, onCheckedChange = { SleepTimer.playLastToEnd.value = it },
                 colors = SwitchDefaults.colors(checkedTrackColor = Orangs, checkedThumbColor = Color.White))
@@ -128,10 +131,8 @@ internal fun CustomSleepSheet(onDismiss: () -> Unit, onBack: () -> Unit, initial
     var m by remember { mutableStateOf(initialM) }
     val ms = customSleepMs(h, m)
     BottomSheet(heightDp = 360, onDismiss = onDismiss) {
-        Text("Custom time", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
-        Spacer(Modifier.height(4.dp))
-        Text("When time is up the music pauses, then this app closes after 10 seconds (tap x to cancel).", fontSize = 11.sp, color = Orangs)
-        Spacer(Modifier.height(14.dp))
+        Text("Custom time", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+        Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             @Composable fun box(v: String, unit: String, set: (String) -> Unit, modifier: Modifier) {
                 Row(modifier.height(56.dp).clip(RoundedCornerShape(10.dp)).background(GrayLight.copy(alpha = 0.5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -180,6 +181,8 @@ fun SpeedSheet(onDismiss: () -> Unit) {
 /** Lyrics: shows lyrics embedded in the MP3 file when there are any; otherwise an honest empty state. No lyrics service, no downloads. */
 @Composable
 fun LyricsSheet(mediaId: Long, title: String, onDismiss: () -> Unit) {
+    // Lark-style lyrics: large lines. Timed lyrics ([mm:ss.xx] lines) follow the song: the current line is orange and
+    // kept in the middle, the rest dimmed, and tapping a line jumps there. Plain lyrics read as a calm column.
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var text by remember { mutableStateOf<String?>(null) }
     var loaded by remember { mutableStateOf(false) }
@@ -189,15 +192,65 @@ fun LyricsSheet(mediaId: Long, title: String, onDismiss: () -> Unit) {
         }
         loaded = true
     }
-    BottomSheet(heightDp = 520, onDismiss = onDismiss) {
-        Text("Lyrics", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
-        Text(title, fontSize = 12.sp, color = com.abhi.musicapp.ui.theme.GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Spacer(Modifier.height(12.dp))
+    val timed = remember(text) { text?.let { parseLrc(it) }.orEmpty() }
+    val player by com.abhi.musicapp.playback.PlayerManager.state.collectAsState()
+    BottomSheet(heightDp = 620, onDismiss = onDismiss) {
+        Text("Lyrics", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+        Text(title, fontSize = 13.sp, color = com.abhi.musicapp.ui.theme.GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Spacer(Modifier.height(16.dp))
         when {
-            !loaded -> Text("Looking for lyrics in the file...", fontSize = 14.sp, color = com.abhi.musicapp.ui.theme.GrayText)
-            text == null -> Text("No lyrics found in this file. The app only shows lyrics saved inside an MP3 (ID3 tag). It does not download lyrics.", fontSize = 14.sp, color = InkBlack)
-            else -> Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState())) { Text(text!!, fontSize = 15.sp, color = InkBlack, lineHeight = 22.sp) }
+            !loaded -> Text("Looking for lyrics in the file\u2026", fontSize = 15.sp, color = com.abhi.musicapp.ui.theme.GrayText)
+            text == null -> Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_lyrics), null, tint = com.abhi.musicapp.ui.theme.GrayText, modifier = Modifier.size(36.dp))
+                Spacer(Modifier.height(12.dp))
+                Text("No lyrics in this file", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+                Spacer(Modifier.height(6.dp))
+                Text("Lyrics show here when they are saved inside the song file (MP3 lyrics tag). Timed lyrics follow the music.",
+                    fontSize = 13.sp, color = com.abhi.musicapp.ui.theme.GrayText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(18.dp))
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Raised).clickable {
+                    val q = android.net.Uri.encode("$title lyrics")
+                    runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }.padding(horizontal = 16.dp, vertical = 12.dp)) { Text("Search the web", fontSize = 14.sp, color = InkBlack) }
+            }
+            timed.isNotEmpty() -> {
+                val current = timed.indexOfLast { it.first <= player.positionMs }.coerceAtLeast(0)
+                val list = androidx.compose.foundation.lazy.rememberLazyListState()
+                androidx.compose.runtime.LaunchedEffect(current) { list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
+                    items(timed.size) { i ->
+                        val on = i == current
+                        val c by androidx.compose.animation.animateColorAsState(if (on) com.abhi.musicapp.ui.theme.Orangs else InkBlack.copy(alpha = if (i < current) 0.35f else 0.55f), label = "lyricLine")
+                        Text(timed[i].second.ifBlank { "\u2022 \u2022 \u2022" }, fontSize = if (on) 24.sp else 21.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                            color = c, lineHeight = 30.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { com.abhi.musicapp.playback.PlayerManager.seekTo(timed[i].first) }.padding(vertical = 2.dp))
+                    }
+                    item { Spacer(Modifier.height(160.dp)) }
+                }
+            }
+            else -> Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                Text(text!!, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = InkBlack, lineHeight = 32.sp)
+                Spacer(Modifier.height(40.dp))
+            }
         }
     }
+}
+
+/** Timed lyric lines from LRC text ("[01:02.50]words"); empty when the text has no timestamps. */
+internal fun parseLrc(text: String): List<Pair<Long, String>> {
+    val tag = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
+    val out = ArrayList<Pair<Long, String>>()
+    text.lineSequence().forEach { line ->
+        val tags = tag.findAll(line).toList()
+        if (tags.isEmpty()) return@forEach
+        val words = line.substring(tags.last().range.last + 1).trim()
+        tags.forEach { m ->
+            val frac = m.groupValues[3]
+            val ms = m.groupValues[1].toLong() * 60_000 + m.groupValues[2].toLong() * 1000 +
+                (if (frac.isEmpty()) 0 else frac.padEnd(3, '0').take(3).toLong())
+            out.add(ms to words)
+        }
+    }
+    return out.sortedBy { it.first }
 }
 

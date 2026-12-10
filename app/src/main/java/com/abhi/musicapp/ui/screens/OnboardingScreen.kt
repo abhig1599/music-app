@@ -82,13 +82,13 @@ fun OnboardingScreen(onDone: () -> Unit, initialStep: Int = 1, figmaFixture: Boo
                 when (step) {
                     1 -> LanguageStep()
                     2 -> PermissionsStep()
-                    else -> ReaderStep(onSkip = onDone, figmaFixture = figmaFixture)
+                    else -> if (figmaFixture) ReaderStep(onSkip = onDone, figmaFixture = true) else ReaderOnboardingStep(onDone)
                 }
             }
             if (step < 3) {
                 OrangeButton("Next") { step += 1 }
                 Spacer(Modifier.height(25.dp))
-            } else {
+            } else if (figmaFixture) {
                 OrangeButton("Get Started", onClick = onDone)
                 Spacer(Modifier.height(10.dp))
                 Text(
@@ -113,7 +113,7 @@ private fun OrangeButton(label: String, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontFamily = Mono, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = InkBlack)
+        Text(label, fontFamily = Mono, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = com.abhi.musicapp.ui.theme.OnAccent)
     }
 }
 
@@ -200,12 +200,12 @@ private fun PermissionRow(title: String, detail: String, on: Boolean, onToggle: 
             modifier = Modifier
                 .size(width = 44.dp, height = 22.dp)
                 .clip(CircleShape)
-                .background(if (on) InkBlack else Color(0xFFE3E6EC))
+                .background(if (on) com.abhi.musicapp.ui.theme.Orangs else com.abhi.musicapp.ui.theme.Panel)
                 .clickable(enabled = !on, onClick = onToggle)
                 .padding(3.dp),
             contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
         ) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(PureWhite))
+            Box(Modifier.size(16.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Palette.raised))
         }
     }
 }
@@ -222,7 +222,7 @@ private fun ReaderStep(onSkip: () -> Unit, figmaFixture: Boolean) {
         )
         Spacer(Modifier.height(14.dp))
         Text("Create Google Gemini API", fontFamily = Mono, fontSize = 11.sp,
-            color = Color(0xFF0000FF), modifier = Modifier.padding(start = 4.dp))
+            color = com.abhi.musicapp.ui.theme.Orangs, modifier = Modifier.padding(start = 4.dp))
         Spacer(Modifier.height(14.dp))
         DisabledField("API Name")
         Spacer(Modifier.height(10.dp))
@@ -235,7 +235,7 @@ private fun ReaderStep(onSkip: () -> Unit, figmaFixture: Boolean) {
             modifier = Modifier
                 .fillMaxWidth().height(46.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFE3E3E1))
+                .background(com.abhi.musicapp.ui.theme.Palette.panel)
                 .clickable(onClick = onSkip),
             contentAlignment = Alignment.Center,
         ) { Text("Skip & Get Started", fontFamily = Mono, fontSize = 14.sp, color = InkBlack) }
@@ -264,7 +264,7 @@ private fun ReaderStepShipped(onSkip: () -> Unit) {
             modifier = Modifier
                 .fillMaxWidth().height(46.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFFE3E3E1))
+                .background(com.abhi.musicapp.ui.theme.Palette.panel)
                 .clickable(onClick = onSkip),
             contentAlignment = Alignment.Center,
         ) { Text("Skip & Get Started", fontFamily = Mono, fontSize = 14.sp, color = InkBlack) }

@@ -7,6 +7,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import com.abhi.musicapp.playback.PlayerManager
 import com.abhi.musicapp.ui.screens.RecycleBinScreen
 import com.abhi.musicapp.ui.screens.ReadNowScreen
@@ -41,6 +44,7 @@ object Routes {
     fun folders(name: String?) = "folders" + (name?.let { "?folder=" + android.net.Uri.encode(it) } ?: "")
     const val RECYCLE = "recycle"
     const val READ_NOW = "readnow"
+    const val READ_DOC = "readdoc"
     const val PLAYLIST_DETAIL = "playlist/{name}"
     fun playlistDetail(name: String) = "playlist/${android.net.Uri.encode(name)}"
 }
@@ -59,18 +63,28 @@ fun AppNav() {
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getBoolean(KEY_ONBOARDING_DONE, false)
 
+    val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
+    // Sleep timer: shown at the top of every screen once set (the player draws its own in the Figma position).
+    com.abhi.musicapp.ui.screens.GlobalSleepBar(visibleHere = route != Routes.PLAYER && route != Routes.ONBOARDING, reducedMotion = reducedMotion())
     NavHost(
+        modifier = androidx.compose.ui.Modifier.weight(1f),
         navController = nav,
+        // Forward: the new screen slides in from the right while the old one drifts left and dims; back reverses it.
+        enterTransition = { navSlide(true, forward = true) },
+        exitTransition = { navSlideOut(forward = true) },
+        popEnterTransition = { navSlide(true, forward = false) },
+        popExitTransition = { navSlideOut(forward = false) },
         startDestination = if (onboardingDone) Routes.HOME else Routes.ONBOARDING,
     ) {
-        composable(Routes.ONBOARDING) {
+        screen(Routes.ONBOARDING) {
             OnboardingScreen(onDone = {
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                     .edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
                 nav.navigate(Routes.HOME) { popUpTo(Routes.ONBOARDING) { inclusive = true } }
             })
         }
-        composable(Routes.HOME) {
+        screen(Routes.HOME) {
             HomeScreen(
                 onOpenPlayer = { nav.navigate(Routes.PLAYER) },
                 onOpenSearch = { nav.navigate(Routes.SEARCH) },
@@ -78,11 +92,13 @@ fun AppNav() {
                 onOpenDownloads = { nav.navigate(Routes.DOWNLOADS) },
                 onOpenFolders = { name -> nav.navigate(Routes.folders(name)) },
                 onOpenPlaylist = { name -> nav.navigate(Routes.playlistDetail(name)) },
+                onOpenReadDoc = { nav.navigate(Routes.READ_DOC) },
+                onOpenArtist = { name -> nav.navigate("artist?name=" + android.net.Uri.encode(name)) },
             )
         }
-        composable(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }, onOpenEqualiser = { nav.navigate(Routes.EQUALISER) }) }
-        composable(Routes.SEARCH) { SearchScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }) }
-        composable(Routes.SETTINGS) {
+        screen(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }, onOpenEqualiser = { nav.navigate(Routes.EQUALISER) }) }
+        screen(Routes.SEARCH) { SearchScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }) }
+        screen(Routes.SETTINGS) {
             SettingsScreen(
                 onBack = { nav.popBackStack() },
                 onRowClick = { label ->
@@ -101,11 +117,21 @@ fun AppNav() {
                 },
             )
         }
-        composable(Routes.RECYCLE) { RecycleBinScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.READ_NOW) { ReadNowScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.EQUALISER) { EqualiserScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.THEMES) { ThemesScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.RINGTONE) {
+        screen(Routes.RECYCLE) { RecycleBinScreen(onBack = { nav.popBackStack() }) }
+        screen(Routes.READ_NOW) { ReadNowScreen(onBack = { nav.popBackStack() }) }
+        screen("artist?name={name}", arguments = listOf(androidx.navigation.navArgument("name") { defaultValue = "" })) { entry ->
+            com.abhi.musicapp.ui.screens.ArtistScreen(entry.arguments?.getString("name").orEmpty(), onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) })
+        }
+        screen(Routes.READ_DOC) {
+            com.abhi.musicapp.ui.screens.ReadDocScreen(
+                onBack = { nav.popBackStack() },
+                onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+                onOpenSettings = { nav.navigate(Routes.READ_NOW) },
+            )
+        }
+        screen(Routes.EQUALISER) { EqualiserScreen(onBack = { nav.popBackStack() }) }
+        screen(Routes.THEMES) { ThemesScreen(onBack = { nav.popBackStack() }) }
+        screen(Routes.RINGTONE) {
             RingtoneMakerScreen(
                 onBack = { nav.popBackStack() },
                 onOpenSystemConsent = {
@@ -117,9 +143,9 @@ fun AppNav() {
                 },
             )
         }
-        composable(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
-        composable(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }) }
-        composable(
+        screen(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
+        screen(Routes.DOWNLOADS) { DownloadsScreen(onBack = { nav.popBackStack() }) }
+        screen(
             "folders?folder={folder}",
             arguments = listOf(androidx.navigation.navArgument("folder") { nullable = true; defaultValue = null }),
         ) { entry ->
@@ -129,7 +155,7 @@ fun AppNav() {
                 initialFolder = entry.arguments?.getString("folder"),
             )
         }
-        composable(Routes.PLAYLIST_DETAIL) { entry ->
+        screen(Routes.PLAYLIST_DETAIL) { entry ->
             PlaylistDetailScreen(
                 name = entry.arguments?.getString("name") ?: "Playlist",
                 onBack = { nav.popBackStack() },
@@ -137,4 +163,25 @@ fun AppNav() {
             )
         }
     }
+    }
+}
+
+private val NavEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private const val NAV_MS = 320
+
+private fun navSlide(@Suppress("UNUSED_PARAMETER") enter: Boolean, forward: Boolean): androidx.compose.animation.EnterTransition =
+    androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(NAV_MS, easing = NavEase)) { w -> if (forward) w else -w / 4 } +
+        androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(NAV_MS / 2, easing = NavEase), initialAlpha = if (forward) 1f else 0.6f)
+
+private fun navSlideOut(forward: Boolean): androidx.compose.animation.ExitTransition =
+    androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(NAV_MS, easing = NavEase)) { w -> if (forward) -w / 4 else w } +
+        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(NAV_MS, easing = NavEase), targetAlpha = if (forward) 0.6f else 1f)
+
+/** A destination with a solid palette ground, so two screens never show through each other while they slide. */
+private fun androidx.navigation.NavGraphBuilder.screen(
+    route: String,
+    arguments: List<androidx.navigation.NamedNavArgument> = emptyList(),
+    content: @Composable (androidx.navigation.NavBackStackEntry) -> Unit,
+) = composable(route, arguments) { entry ->
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Bg)) { content(entry) }
 }

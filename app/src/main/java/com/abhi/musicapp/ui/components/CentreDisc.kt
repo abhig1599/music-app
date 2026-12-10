@@ -108,8 +108,8 @@ fun CentreDisc(
                 Text(total, fontSize = 16.51.sp, fontFamily = mono, color = InkBlack)
             }
         } else {
-            // Back face is mirrored by the 180 deg turn; turn it back so the blob reads normally.
-            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }) { DropletBlob(levels, tick, beat) }
+            // Back face is mirrored by the 180 deg turn; turn it back so it reads normally. Ferrofluid pool (2026-12-11).
+            Box(Modifier.fillMaxSize().graphicsLayer { rotationY = 180f }) { FerrofluidPool(levels, tick, beat, isPlaying) }
         }
     }
 }

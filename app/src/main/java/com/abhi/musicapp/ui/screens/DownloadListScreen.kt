@@ -37,9 +37,9 @@ import com.abhi.musicapp.ui.theme.PureWhite
  * Figma "Download Detail" (59-2079). FIXTURE ONLY: no download engine exists (source/ToS question open), so no route points here.
  * Geometry estimated from the 68% view (rows ~72dp, gap 6); not Design-panel reads. Row states: 0 error "!", 1 progress+pause, 2 done check, 3 X.
  */
-private val RowFill = androidx.compose.ui.graphics.Color(0xFFF0F0F0) // SAMPLED from reference pixels (Figma panel shows "White" fill; opacity not read)
-private val RowStroke = androidx.compose.ui.graphics.Color(0xFFD9D9D9) // Figma panel: D9D9D9, 1, Inside
-private val Bg2Fill = androidx.compose.ui.graphics.Color(0xFFE3E3E1) // Figma token Bg 2
+private val RowFill: androidx.compose.ui.graphics.Color @androidx.compose.runtime.Composable get() = com.abhi.musicapp.ui.theme.Raised // SAMPLED from reference pixels (Figma panel shows "White" fill; opacity not read)
+private val RowStroke: androidx.compose.ui.graphics.Color @androidx.compose.runtime.Composable get() = com.abhi.musicapp.ui.theme.GrayLight // Figma panel: D9D9D9, 1, Inside
+private val Bg2Fill: androidx.compose.ui.graphics.Color @androidx.compose.runtime.Composable get() = com.abhi.musicapp.ui.theme.Palette.panel // Figma token Bg 2
 
 @Composable
 fun DownloadListFixture(onBack: () -> Unit = {}) {
@@ -73,7 +73,7 @@ fun DownloadListFixture(onBack: () -> Unit = {}) {
                                 0 -> Box(Modifier.size(26.67.dp).border(2.dp, InkBlack, CircleShape), contentAlignment = Alignment.Center) { Text("!", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = InkBlack) }
                                 1 -> { CircularProgressIndicator(progress = { 0.6f }, color = Orangs, trackColor = GrayLight, strokeWidth = 2.dp, modifier = Modifier.size(26.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) { repeat(2) { Box(Modifier.width(2.dp).height(8.dp).clip(RoundedCornerShape(1.dp)).background(InkBlack)) } } } // pause bar sizes INFERRED, not read
-                                2 -> Box(Modifier.size(24.dp).clip(CircleShape).background(InkBlack), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = PureWhite, modifier = Modifier.size(14.dp)) }
+                                2 -> Box(Modifier.size(24.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Contrast), contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, null, tint = com.abhi.musicapp.ui.theme.OnContrast, modifier = Modifier.size(14.dp)) }
                                 else -> androidx.compose.foundation.Canvas(Modifier.size(12.dp)) { // Figma: 12x12 vector in 24x24 frame, 2px round Black stroke
                                     val w = 2.dp.toPx()
                                     drawLine(inkC, androidx.compose.ui.geometry.Offset(0f, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), w, androidx.compose.ui.graphics.StrokeCap.Round)

@@ -69,6 +69,7 @@ fun RingtoneMakerScreen(onBack: () -> Unit, onOpenSystemConsent: () -> Unit) {
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
+            val onBar = com.abhi.musicapp.ui.theme.Orangs; val offBar = com.abhi.musicapp.ui.theme.GrayLight
             Canvas(modifier = Modifier.fillMaxSize().padding(16.dp)) {
                 val bars = 48
                 val barW = size.width / bars
@@ -77,7 +78,7 @@ fun RingtoneMakerScreen(onBack: () -> Unit, onOpenSystemConsent: () -> Unit) {
                     val inRange = t >= startFrac && t <= endFrac
                     val h = (0.25f + 0.7f * kotlin.math.abs(sin(i * 1.7f))) * size.height
                     drawLine(
-                        color = if (inRange) Color(0xFFFF6603) else Color(0xFFB9B9B9),
+                        color = if (inRange) onBar else offBar,
                         start = Offset(i * barW + barW / 2, (size.height - h) / 2),
                         end = Offset(i * barW + barW / 2, (size.height + h) / 2),
                         strokeWidth = barW * 0.5f,

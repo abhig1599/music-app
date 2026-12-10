@@ -37,6 +37,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.selected
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +68,7 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 17.dp)) {
         Spacer(Modifier.height(41.dp))
         Box(
-            Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.PureWhite)
+            Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.Palette.raised)
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = InkBlack, modifier = Modifier.size(20.dp)) }
@@ -77,8 +79,43 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
         FigmaCard(Modifier.heightIn(min = 82.dp)) {
             // Play-time stat: needs real listening statistics; no tracker exists yet, so this is a render placeholder.
             Column(verticalArrangement = Arrangement.Center, modifier = Modifier.heightIn(min = 56.dp)) {
-                Text(if (fixture) "07H 27M" else "--H --M", fontFamily = mono, fontSize = 28.sp, color = InkBlack)
+                val uctx = androidx.compose.ui.platform.LocalContext.current
+                // Real time spent in the app; refreshed each minute while Settings is open.
+                var usage by androidx.compose.runtime.remember { androidx.compose.runtime.mutableLongStateOf(com.abhi.musicapp.ui.UsageTime.totalMs(uctx)) }
+                if (!fixture) androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); usage = com.abhi.musicapp.ui.UsageTime.totalMs(uctx) } }
+                Text(if (fixture) "07H 27M" else com.abhi.musicapp.ui.formatUsage(usage), fontFamily = mono, fontSize = 28.sp, color = InkBlack)
                 Text("Play Time", fontFamily = mono, fontSize = 11.sp, color = InkBlack)
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        FigmaCard {
+            // Appearance: three small buttons. Dark is the Ink palette, Light the original Figma palette, System follows the phone. Applies at once and is remembered.
+            val tctx = androidx.compose.ui.platform.LocalContext.current
+            val mode by com.abhi.musicapp.ui.theme.ThemeState.mode
+
+            Row(Modifier.fillMaxWidth().heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Theme", fontFamily = mono, fontSize = 15.sp, color = InkBlack, maxLines = 1, modifier = Modifier.weight(1f))
+                Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Panel).padding(3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    listOf(Triple(com.abhi.musicapp.ui.theme.ThemeState.Mode.DARK, "Dark", com.abhi.musicapp.R.drawable.hi_theme_dark), Triple(com.abhi.musicapp.ui.theme.ThemeState.Mode.LIGHT, "Light", com.abhi.musicapp.R.drawable.hi_theme_light),
+                        Triple(com.abhi.musicapp.ui.theme.ThemeState.Mode.SYSTEM, "System", com.abhi.musicapp.R.drawable.hi_theme_system)).forEach { (m, label, iconRes) ->
+                        val on = mode == m
+                        Row(
+                            Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                                .background(if (on) com.abhi.musicapp.ui.theme.Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                                .clickable { com.abhi.musicapp.ui.theme.ThemeState.setMode(tctx, m) }
+                                .semantics { selected = on }
+                                .testTag("theme_$label")
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(androidx.compose.ui.res.painterResource(iconRes),
+                                contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack, modifier = Modifier.size(15.dp))
+                            Text(label, fontFamily = mono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack)
+                        }
+                    }
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -108,9 +145,22 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
             val versionName = runCatching { sctx.packageManager.getPackageInfo(sctx.packageName, 0).versionName }.getOrNull() ?: "0.1.1"
             Text(versionName, fontFamily = mono, fontSize = 11.sp, color = GrayText)
             Spacer(Modifier.height(13.dp))
-            WideButton("Update check not available yet", dark = false, enabled = false)
-            Spacer(Modifier.height(13.dp))
-            if (fixture) WideButton("Update available (design state only)", dark = true, enabled = true)
+            if (fixture) { WideButton("Update check not available yet", dark = false, enabled = false); Spacer(Modifier.height(13.dp)); WideButton("Update available (design state only)", dark = true, enabled = true) }
+            else {
+                // Same updater as the Home pill: checks this project's GitHub releases and installs in place.
+                val up by com.abhi.musicapp.update.AppUpdater.state.collectAsState()
+                Text(when (val u = up) {
+                    com.abhi.musicapp.update.AppUpdater.State.None -> "No newer version found."
+                    is com.abhi.musicapp.update.AppUpdater.State.Available -> "Version ${u.version} is available."
+                    is com.abhi.musicapp.update.AppUpdater.State.Downloading -> "Downloading ${u.version}: ${(u.fraction * 100).toInt()}%"
+                    is com.abhi.musicapp.update.AppUpdater.State.Ready -> "Version ${u.version} is ready to install."
+                    is com.abhi.musicapp.update.AppUpdater.State.Failed -> "Update failed: ${u.message}"
+                }, fontFamily = mono, fontSize = 11.sp, color = GrayText)
+                Spacer(Modifier.height(13.dp))
+                com.abhi.musicapp.ui.components.UpdatePill(up, onDownload = { com.abhi.musicapp.update.AppUpdater.download(sctx) }, onInstall = { com.abhi.musicapp.update.AppUpdater.install(sctx) })
+                if (up is com.abhi.musicapp.update.AppUpdater.State.None)
+                    Text("Check now", fontFamily = mono, fontSize = 14.sp, color = Orangs, modifier = Modifier.clickable { com.abhi.musicapp.update.AppUpdater.check(sctx, force = true) }.padding(vertical = 6.dp))
+            }
         }
         Spacer(Modifier.height(6.dp))
         AccordionCard("Visibility", startExpanded) {
@@ -135,22 +185,24 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                 visibleFolders.forEach { (n, path) ->
                     val shown = fixture || path !in hiddenSet
                     Row(
-                        Modifier.padding(vertical = 4.dp).fillMaxWidth().testTag("visibility:$path")
+                        Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("visibility:$path")
                             .semantics { stateDescription = if (shown) "Shown" else "Hidden" }
                             .then(if (fixture) Modifier else Modifier.clickable { vstore.setHidden(path, shown); hiddenSet = vstore.hidden(); if (shown) com.abhi.musicapp.playback.PlayerManager.pruneUpcomingHidden(hiddenSet) }),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val boxShape = RoundedCornerShape(5.dp)
-                        Box(Modifier.size(20.dp).clip(boxShape)
-                            .background(if (shown && !fixture) InkBlack else androidx.compose.ui.graphics.Color.Transparent)
-                            .border(1.5.dp, if (shown && !fixture) InkBlack else GrayText, boxShape),
+                        // Compact check: 16dp, orange when the folder is shown, a thin outline when hidden.
+                        val boxShape = RoundedCornerShape(4.dp)
+                        val on = shown && !fixture
+                        Box(Modifier.size(16.dp).clip(boxShape)
+                            .background(if (on) Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                            .border(1.dp, if (on) Orangs else GrayText, boxShape),
                             contentAlignment = Alignment.Center) {
-                            if (shown && !fixture) Icon(Icons.Filled.Check, null, tint = com.abhi.musicapp.ui.theme.PureWhite, modifier = Modifier.size(14.dp))
+                            if (on) Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_tick), null, tint = com.abhi.musicapp.ui.theme.PureWhite, modifier = Modifier.size(11.dp))
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text(n, fontFamily = mono, fontSize = 12.sp, color = InkBlack)
-                            Text(path, fontFamily = mono, fontSize = 11.sp, color = GrayText)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(n, fontFamily = mono, fontSize = 13.sp, color = if (shown) InkBlack else GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text(path, fontFamily = mono, fontSize = 10.sp, color = GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -168,35 +220,49 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
         }
         Spacer(Modifier.height(6.dp))
         AccordionCard("Song Transitions", startExpanded) {
+            // Apple Music's model: one choice, Off / Crossfade / AutoMix; the 1-12 s slider belongs to Crossfade.
             Spacer(Modifier.height(13.dp))
             val tctx = androidx.compose.ui.platform.LocalContext.current
-            var xOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!fixture && com.abhi.musicapp.playback.Crossfader.enabled(tctx)) }
-            var aOn by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(!fixture && com.abhi.musicapp.analysis.AutoMix.switchedOn(tctx)) }
+            var style by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(
+                if (fixture) 0 else if (com.abhi.musicapp.analysis.AutoMix.switchedOn(tctx)) 2 else if (com.abhi.musicapp.playback.Crossfader.enabled(tctx)) 1 else 0) }
             var xSecs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(if (fixture) 4f else com.abhi.musicapp.playback.Crossfader.seconds(tctx).toFloat()) }
-            // AutoMix needs Crossfade to be audible (0.1.7 let AutoMix sit on with Crossfade off, which mixed nothing): the switches stay coherent.
-            ToggleRow("Crossfade", if (xOn) "The next song starts before this one ends" else "Off. Songs play one after the other", xOn) {
-                xOn = !xOn
-                if (!fixture) com.abhi.musicapp.playback.Crossfader.setEnabled(tctx, xOn)
-                if (!xOn && aOn) { aOn = false; if (!fixture) com.abhi.musicapp.analysis.AutoMix.setSwitchedOn(tctx, false) }
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Panel).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf("Off", "Crossfade", "AutoMix").forEachIndexed { i, label ->
+                    val on = style == i
+                    Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(8.dp))
+                        .background(if (on) Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                        .clickable {
+                            style = i
+                            if (!fixture) {
+                                com.abhi.musicapp.playback.Crossfader.setEnabled(tctx, i != 0)
+                                com.abhi.musicapp.analysis.AutoMix.setSwitchedOn(tctx, i == 2)
+                            }
+                        }.testTag("transition_$label"), contentAlignment = Alignment.Center) {
+                        Text(label, fontFamily = mono, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+                            color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack)
+                    }
+                }
             }
-            Spacer(Modifier.height(13.dp))
-            Text("Duration: ${xSecs.toInt()} seconds", fontFamily = mono, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (xOn) InkBlack else GrayText)
-            androidx.compose.material3.Slider(
-                value = xSecs, onValueChange = { xSecs = it.toInt().toFloat(); if (!fixture) com.abhi.musicapp.playback.Crossfader.setSeconds(tctx, xSecs.toInt()) },
-                valueRange = 1f..12f, steps = 10, enabled = xOn,
-                colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = com.abhi.musicapp.ui.theme.Orangs, activeTrackColor = com.abhi.musicapp.ui.theme.Orangs),
-            )
-            Spacer(Modifier.height(13.dp))
-            ToggleRow("AutoMix (beta)",
-                if (aOn) "Acts while Crossfade is on: reliable beat positions and close tempos can guide overlap timing and a small tempo adjustment. Both songs keep their full content. Uncertain or late results use ordinary crossfade."
-                else "Off. The overlap is a plain crossfade for the set time. Turning this on also turns Crossfade on.",
-                aOn) {
-                aOn = !aOn
-                if (!fixture) com.abhi.musicapp.analysis.AutoMix.setSwitchedOn(tctx, aOn)
-                if (aOn && !xOn) { xOn = true; if (!fixture) com.abhi.musicapp.playback.Crossfader.setEnabled(tctx, true) }
+            Spacer(Modifier.height(12.dp))
+            Text(when (style) {
+                0 -> "Songs play one after another with no transition."
+                1 -> "The current song fades out while the next one fades in."
+                else -> "Songs blend at a musical moment, matching tempo when they're close. Albums played in order stay gapless."
+            }, fontFamily = mono, fontSize = 12.sp, color = GrayText)
+            if (style == 1) {
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Crossfade duration", fontFamily = mono, fontSize = 13.sp, color = InkBlack, modifier = Modifier.weight(1f))
+                    Text("${xSecs.toInt()} s", fontFamily = mono, fontSize = 13.sp, color = Orangs)
+                }
+                androidx.compose.material3.Slider(
+                    value = xSecs, onValueChange = { xSecs = it.toInt().toFloat(); if (!fixture) com.abhi.musicapp.playback.Crossfader.setSeconds(tctx, xSecs.toInt()) },
+                    valueRange = 1f..12f, steps = 10,
+                    colors = androidx.compose.material3.SliderDefaults.colors(thumbColor = Orangs, activeTrackColor = Orangs, inactiveTrackColor = com.abhi.musicapp.ui.theme.Panel,
+                        activeTickColor = com.abhi.musicapp.ui.theme.OnAccent.copy(alpha = 0.3f), inactiveTickColor = GrayText.copy(alpha = 0.4f)),
+                )
             }
-            Spacer(Modifier.height(6.dp))
-            Text("AutoMix uses best-effort beat-aware timing for local files, not Apple's feature. Phone listening is still needed; audible beat alignment is not guaranteed.", fontFamily = mono, fontSize = 11.sp, color = GrayText)
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(6.dp))
@@ -239,7 +305,7 @@ private fun AccordionCard(title: String, startExpanded: Boolean, content: @Compo
 @Composable
 private fun FigmaCard(modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(
-        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(com.abhi.musicapp.ui.theme.PureWhite)
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(com.abhi.musicapp.ui.theme.Palette.raised)
             .padding(start = 14.dp, end = 14.dp, top = 16.dp, bottom = 10.dp),
         content = content,
     )
@@ -261,7 +327,7 @@ private fun ToggleRow(title: String, detail: String, on: Boolean, onClick: (() -
             Modifier.size(34.dp, 20.dp).clip(RoundedCornerShape(10.dp))
                 .background(if (on) InkBlack else com.abhi.musicapp.ui.theme.SurfaceSoft),
             contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) { Box(Modifier.padding(2.dp).size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.PureWhite)) }
+        ) { Box(Modifier.padding(2.dp).size(16.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.Palette.raised)) }
     }
 }
 
@@ -279,7 +345,7 @@ private fun NavCard(label: String, onClick: () -> Unit) {
     FigmaCard(Modifier.height(58.dp).clickable(onClick = onClick)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxHeight()) {
             CardTitle(label, Modifier.weight(1f))
-            Icon(Icons.Filled.ChevronRight, null, tint = InkBlack)
+            Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_chevron_right), null, tint = InkBlack)
         }
     }
 }
@@ -316,7 +382,7 @@ private fun SettingsCategory(
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 150.dp),
                 )
-                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = GrayText)
+                Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_chevron_right), contentDescription = null, tint = GrayText)
             }
             if (i < rows.lastIndex) Spacer(
                 Modifier.fillMaxWidth().height(1.dp).padding(horizontal = 16.dp)
@@ -349,7 +415,7 @@ private fun AboutCard(startExpanded: Boolean) {
         }
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = open), verticalAlignment = Alignment.CenterVertically) {
             Text("About the maker (portfolio)", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 12.sp, color = InkBlack, modifier = Modifier.weight(1f))
-            Icon(Icons.Filled.ChevronRight, null, tint = InkBlack)
+            Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_chevron_right), null, tint = InkBlack)
         }
     }
 }

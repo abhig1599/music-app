@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Launch window matches the default dark palette ground (Theme.kt InkDark.bg, Claude colours), so there is no white flash. -->
+    <color name="ink_bg">#FF262624</color>
+    <style name="Theme.MusicApp" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink_bg</item>
+        <item name="android:statusBarColor">@color/ink_bg</item>
+        <item name="android:navigationBarColor">@color/ink_bg</item>
+    </style>
+</resources>

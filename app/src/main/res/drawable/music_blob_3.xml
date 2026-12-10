@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- From the Figma file "Music App", frame "music icons" (110:1029), 50x50 cells. Placeholder art for songs/playlists without a cover. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="50dp" android:height="50dp" android:viewportWidth="50" android:viewportHeight="50">
+    <group android:translateX="10.5" android:translateY="15.172">
+        <path android:pathData="M4.55121 0.0479363C9.05473 -0.227417 10.102 2.83446 10.6165 6.51463C10.9357 8.79809 14.0211 9.76945 16.0181 9.18135C19.0335 8.29327 18.2083 4.69155 19.4544 2.54121C20.8179 0.0829792 24.0204 -0.733109 26.4363 0.719898C27.6501 1.45124 28.522 2.63637 28.859 4.0127C29.1812 5.36644 28.946 6.79291 28.2061 7.97174C27.4098 9.26757 26.2378 9.90346 24.8106 10.2573C18.602 10.9835 20.7475 12.8535 18.849 17.27C17.7837 19.7484 13.9896 20.2837 11.8003 18.9331C9.46668 17.4933 9.58049 15.4849 9.05458 13.06C8.2009 9.58353 5.05116 11.0714 2.59878 9.63984C1.38476 8.93107 0.508343 7.76236 0.168248 6.3985C-0.621495 3.18635 1.4575 0.683682 4.55121 0.0479363Z" android:fillColor="#FF1E1E1E" />
+    </group>
+</vector>

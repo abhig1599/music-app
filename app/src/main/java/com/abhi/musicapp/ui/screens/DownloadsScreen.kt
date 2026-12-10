@@ -53,8 +53,8 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None) {
     FigmaPage(if (fixture == DlFixture.None) "Download Playlist" else "Downlaod Playlist", onBack) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             Row(Modifier.fillMaxWidth().height(63.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(InkBlack).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-                    Text("Spotify", fontFamily = GeistMono, fontSize = 13.sp, color = PureWhite)
+                Box(Modifier.height(44.dp).clip(RoundedCornerShape(22.dp)).background(com.abhi.musicapp.ui.theme.Contrast).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+                    Text("Spotify", fontFamily = GeistMono, fontSize = 13.sp, color = com.abhi.musicapp.ui.theme.OnContrast)
                 }
                 // YouTube chip: brand asset not shipped; blank circle placeholder (NOT visually matched).
                 Box(Modifier.size(44.dp).clip(CircleShape).background(SurfaceSoft))
@@ -64,7 +64,7 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None) {
                     if (link.isEmpty()) Text("Add playlist link...", fontSize = 14.sp, color = GrayText)
                     BasicTextField(link, { link = it }, singleLine = true, textStyle = TextStyle(fontSize = 14.sp, color = InkBlack))
                 }
-                Box(Modifier.size(44.dp).alpha(0.5f).clip(RoundedCornerShape(10.dp)).background(PureWhite), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(44.dp).alpha(0.5f).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Palette.raised), contentAlignment = Alignment.Center) {
                     Icon(Icons.Filled.Download, "Download (not available yet)", tint = InkBlack, modifier = Modifier.size(20.dp))
                 }
             }
@@ -80,7 +80,7 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None) {
                         }
                         listOf("Rolling in the Deep", "Shape of You", "Shape of You", "Stay").forEach { n ->
                             Row(Modifier.fillMaxWidth().height(53.dp).clip(RoundedCornerShape(10.dp)).background(SurfaceSoft).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(PureWhite))
+                                Box(Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)).background(com.abhi.musicapp.ui.theme.Palette.raised))
                                 Spacer(Modifier.width(10.dp))
                                 Column { Text(n, fontSize = 15.sp, color = InkBlack); Text("by", fontFamily = GeistMono, fontSize = 11.sp, color = InkBlack) }
                             }

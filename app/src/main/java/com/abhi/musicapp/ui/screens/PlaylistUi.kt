@@ -11,6 +11,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
@@ -40,72 +48,102 @@ import com.abhi.musicapp.ui.theme.InkBlack
  */
 @Composable
 fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
+    // Lark-style: "+ New playlist" first, then every playlist with a cover mark and count. Tap adds (or removes, when the
+    // song is already in it: it carries a check). A short "Added to ..." confirms, then the sheet closes on its own.
     val context = LocalContext.current
     val store = remember { PlaylistStore(context) }
-    val visibleIds = remember { com.abhi.musicapp.library.LibraryRepository.querySongs(context).map { it.id }.toSet() }
+    // Counts use the library already in memory (no MediaStore read on the UI thread while the sheet opens).
+    var visibleIds by remember { mutableStateOf(com.abhi.musicapp.library.LibraryRepository.lastSongs?.map { it.id }?.toSet() ?: emptySet()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { visibleIds = com.abhi.musicapp.library.LibraryRepository.querySongsAsync(context).map { it.id }.toSet() }
     var playlists by remember { mutableStateOf(store.load()) }
     var creating by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var doneName by remember { mutableStateOf<String?>(null) } // Figma 'Add to playlist - done' confirmation
-    Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { onDone() }) {
+    var doneName by remember { mutableStateOf<String?>(null) }
+    var removed by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(doneName) { if (doneName != null) { kotlinx.coroutines.delay(900); onDone() } }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val sheet = remember { androidx.compose.animation.core.Animatable(1f) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { sheet.animateTo(0f, androidx.compose.animation.core.tween(com.abhi.musicapp.ui.MotionSpec.SHEET_IN_MS, easing = com.abhi.musicapp.ui.MotionSpec.EnterEasing)) }
+    Box(Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Scrim.copy(alpha = com.abhi.musicapp.ui.theme.Scrim.alpha * (1f - sheet.value))).clickable { onDone() }) {
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
-                .background(Color(0xFFF0F0F0)).clickable(enabled = false) {}.padding(12.dp),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().androidxImePadding()
+                .graphicsLayerTranslate(sheet.value)
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(com.abhi.musicapp.ui.theme.SheetFill).clickable(enabled = false) {}.padding(horizontal = 18.dp),
         ) {
-            Text(if (creating) "New playlist" else "Add to playlist", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+            Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(40.dp, 5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.Panel))
+            Spacer(Modifier.height(14.dp))
+            val n = doneName
+            if (n != null) {
+                Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_check_circle), null, tint = com.abhi.musicapp.ui.theme.Orangs, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Text(if (removed) "Removed from $n" else "Added to $n", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+                }
+                Spacer(Modifier.height(24.dp))
+                return@Column
+            }
+            Text(if (creating) "New playlist" else "Add to playlist", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
             Spacer(Modifier.height(12.dp))
             if (songId < 0) {
-                Text("No song is loaded.", fontSize = 14.sp, color = GrayText)
-            } else if (creating) {
-                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFFF7F7F7))
-                    .border(1.dp, GrayLight, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
-                    if (name.isEmpty()) Text("Playlist Name...", fontSize = 14.sp, color = GrayText)
-                    BasicTextField(name, { name = it; error = null }, singleLine = true, textStyle = TextStyle(fontSize = 14.sp, color = InkBlack))
+                Text("No song is loaded.", fontSize = 14.sp, color = GrayText); Spacer(Modifier.height(24.dp)); return@Column
+            }
+            if (creating) {
+                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(com.abhi.musicapp.ui.theme.Raised)
+                    .border(1.5.dp, com.abhi.musicapp.ui.theme.Orangs, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                    if (name.isEmpty()) Text("Playlist name", fontSize = 16.sp, color = GrayText)
+                    BasicTextField(name, { name = it; error = null }, singleLine = true, textStyle = TextStyle(fontSize = 16.sp, color = InkBlack),
+                        cursorBrush = androidx.compose.ui.graphics.SolidColor(com.abhi.musicapp.ui.theme.Orangs),
+                        modifier = Modifier.fillMaxWidth().focusRequesterCompat(focus))
                 }
                 error?.let { Text(it, fontSize = 13.sp, color = GrayText, modifier = Modifier.padding(top = 6.dp)) }
-                Spacer(Modifier.height(10.dp))
-                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(GrayLight).clickable {
-                    if (store.create(name)) { store.addSong(name.trim(), songId); doneName = name.trim() }
-                    else error = "Enter a name that isn't used already."
-                }, contentAlignment = Alignment.Center) { Text("Create", fontSize = 14.sp, color = InkBlack) }
-            } else {
-                Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, GrayLight, RoundedCornerShape(8.dp))
-                    .clickable { creating = true }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("New playlist", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Panel).clickable { creating = false; name = "" },
+                        contentAlignment = Alignment.Center) { Text("Cancel", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack) }
+                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(if (name.isBlank()) com.abhi.musicapp.ui.theme.Panel else com.abhi.musicapp.ui.theme.Orangs)
+                        .clickable(enabled = name.isNotBlank()) {
+                            if (store.create(name)) { store.addSong(name.trim(), songId); doneName = name.trim() }
+                            else error = "A playlist with that name already exists."
+                        }, contentAlignment = Alignment.Center) { Text("Create & add", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (name.isBlank()) GrayText else com.abhi.musicapp.ui.theme.OnAccent) }
+                }
+                Spacer(Modifier.height(24.dp))
+                return@Column
+            }
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable { creating = true }.padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Orangs), contentAlignment = Alignment.Center) {
+                        Text("+", fontSize = 26.sp, color = com.abhi.musicapp.ui.theme.OnAccent)
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text("New playlist", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack)
                 }
                 playlists.forEach { p ->
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).border(1.dp, GrayLight, RoundedCornerShape(8.dp))
-                        .clickable { store.addSong(p.name, songId); doneName = p.name }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(p.name, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = InkBlack)
-                            Text("${p.songIds.count { it in visibleIds }} songs", fontSize = 12.sp, color = GrayText)
+                    val has = songId in p.songIds
+                    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable {
+                        if (has) { store.removeSong(p.name, songId); removed = true } else { store.addSong(p.name, songId); removed = false }
+                        playlists = store.load(); doneName = p.name
+                    }.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Panel), contentAlignment = Alignment.Center) {
+                            androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.ui.components.musicBlob(p.name)), null, tint = GrayText, modifier = Modifier.size(34.dp))
                         }
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack, maxLines = 1)
+                            Text("${p.songIds.count { it in visibleIds }} songs", fontSize = 13.sp, color = GrayText)
+                        }
+                        if (has) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_check_circle), "In this playlist", tint = com.abhi.musicapp.ui.theme.Orangs, modifier = Modifier.size(22.dp))
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
-        }
-    }
-    doneName?.let { n ->
-        // Figma "Add to playlist - done" (read 20:31, view-only): dimmed player, centred light card with an orange badge graphic
-        // (asset NOT shipped), text "Add to the [playlist name]" (Figma wording kept, name filled in), and a "Back" button.
-        // Card size/fonts not measured.
-        Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable { onDone() }, contentAlignment = Alignment.Center) {
-            Column(
-                Modifier.padding(horizontal = 24.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(0xFFF0F0F0))
-                    .clickable(enabled = false) {}.padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(Modifier.height(48.dp)) // badge graphic not shipped
-                Text("Add to the\n$n", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = InkBlack,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
-                Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(8.dp)).background(GrayLight).clickable { onDone() }, contentAlignment = Alignment.Center) {
-                    Text("Back", fontSize = 14.sp, color = InkBlack)
-                }
-            }
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
+
+private fun Modifier.androidxImePadding(): Modifier = this.imePadding()
+private fun Modifier.graphicsLayerTranslate(f: Float): Modifier = this.then(Modifier.graphicsLayer { translationY = f * size.height })
+private fun Modifier.focusRequesterCompat(r: androidx.compose.ui.focus.FocusRequester): Modifier = this.focusRequester(r)

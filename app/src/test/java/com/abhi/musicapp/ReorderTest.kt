@@ -85,8 +85,10 @@ class ReorderTest {
         var items by mutableStateOf((1..6).map { QueueEntry("$it", "Song $it", "Artist $it") })
         rule.setContent { MusicAppTheme { QueueSheetContent(items, current = 1, onMove = { f, t -> items = moveItem(items, f, t) }, onPlay = {}, onClose = {}) } }
         rule.onRoot().captureRoboImage("build/outputs/roborazzi/queue_sheet.png")
-        rule.onNodeWithTag("qhandle_4", useUnmergedTree = true).performTouchInput { down(center); moveBy(Offset(0f, -70f * 3f * 1.4f)); up() }
+        // Figma sheet starts at y 436, so the first three 78dp rows (72 + 6 gap) are on screen without scrolling.
+        // Drag row 3 up by one row pitch (plus touch slop).
+        rule.onNodeWithTag("qhandle_2", useUnmergedTree = true).performTouchInput { down(center); moveBy(Offset(0f, -(78.dp.toPx() + 8.dp.toPx()))); up() }
         rule.waitForIdle()
-        assertEquals(listOf("1", "2", "3", "5", "4", "6"), items.map { it.id })
+        assertEquals(listOf("1", "3", "2", "4", "5", "6"), items.map { it.id })
     }
 }

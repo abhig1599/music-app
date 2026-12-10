@@ -38,6 +38,7 @@ import com.abhi.musicapp.ui.theme.ThemeState
 /** Theme picker: Light / Dark / System + accent swatches. Applies live. */
 @Composable
 fun ThemesScreen(onBack: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val mode by ThemeState.mode
     val accent by ThemeState.accent
 
@@ -56,7 +57,7 @@ fun ThemesScreen(onBack: () -> Unit) {
             ThemeState.Mode.entries.forEach { m ->
                 val active = mode == m
                 Text(
-                    m.name.lowercase().replaceFirstChar { it.uppercase() },
+                    when (m) { ThemeState.Mode.DARK -> "Dark"; ThemeState.Mode.LIGHT -> "Light"; ThemeState.Mode.SYSTEM -> "System" },
                     color = if (active) PureWhite else MaterialTheme.colorScheme.onBackground,
                     fontSize = 15.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
@@ -64,7 +65,7 @@ fun ThemesScreen(onBack: () -> Unit) {
                         .padding(end = 8.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { ThemeState.mode.value = m }
+                        .clickable { ThemeState.setMode(ctx, m) }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
@@ -93,12 +94,12 @@ fun ThemesScreen(onBack: () -> Unit) {
                         .clickable { ThemeState.accent.value = color },
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (accent == color) Text("✓", color = PureWhite, fontWeight = FontWeight.Bold)
+                    if (accent == color) Text("✓", color = com.abhi.musicapp.ui.theme.OnAccent, fontWeight = FontWeight.Bold)
                 }
             }
         }
         Text(
-            "Dark variant is our proposal - the Figma file is light-only.",
+            "Dark is the default Ink palette. Light is the original Figma palette.",
             fontSize = 12.sp, color = GrayText, modifier = Modifier.padding(horizontal = 20.dp),
         )
     }
