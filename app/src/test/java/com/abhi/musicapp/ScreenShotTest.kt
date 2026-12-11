@@ -59,7 +59,7 @@ class ScreenShotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        composeRule.captureShot("build/outputs/roborazzi/$name.png")
     }
 
     private fun shotWide(name: String, w: Int = 844, h: Int = 390, content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -70,7 +70,7 @@ class ScreenShotTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        composeRule.captureShot("build/outputs/roborazzi/$name.png")
     }
 
     private fun landscapeState() = com.abhi.musicapp.playback.PlayerUiState(title = "Malcolm Todd - Earrings", artist = "", isPlaying = true, positionMs = 61_000L, durationMs = 192_000L, hasTrack = true)
@@ -122,7 +122,7 @@ class ScreenShotTest {
         composeRule.setContent { MusicAppTheme { Box(Modifier.size(600.dp, 280.dp)) { PlayerScreen(onBack = {}, fixture = landscapeState(), progressInFixture = true, initialOverlay = 1) } } }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("menu_Lyrics", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/landscape_menu_280_scrolled.png")
+        composeRule.captureShot("build/outputs/roborazzi/landscape_menu_280_scrolled.png")
     }
 
     // TEST RENDER: ferrofluid motion frames from a synthetic beat signal (120 bpm, 12 fps): 24 frames written as ferro_motion_NN.png, plus a contact sheet via ferrofluid_motion.
@@ -141,7 +141,7 @@ class ScreenShotTest {
             lvState.value = FloatArray(48) { i -> (amp * (1f - i / 60f) * (0.5f + 0.5f * kotlin.math.abs(kotlin.math.sin(i * 1.7f + t * 3f)))).coerceIn(0f, 1f) }
             bState.floatValue = beat
             composeRule.waitForIdle()
-            composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/ferro_motion_%02d.png".format(f))
+            composeRule.captureShot("build/outputs/roborazzi/ferro_motion_%02d.png".format(f))
         }
     }
 
@@ -219,7 +219,7 @@ class ScreenShotTest {
                 composeRule.runOnIdle { ns = i * 80_000_000L; lv.value = FloatArray(48) { 0.65f + i * 0.0001f } }
                 composeRule.waitForIdle()
             }
-            composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/player_selected_D_water.png")
+            composeRule.captureShot("build/outputs/roborazzi/player_selected_D_water.png")
         } finally { com.abhi.musicapp.ui.components.clayClockOverride = null }
     }
 
@@ -349,7 +349,7 @@ class ScreenShotTest {
             clk.longValue = 1_000_000_000L + f * 100_000_000L
             bt.floatValue = if (f == 0) 1f else 0.1f
             composeRule.waitForIdle()
-            composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/clay_drop_life_%d.png".format(f))
+            composeRule.captureShot("build/outputs/roborazzi/clay_drop_life_%d.png".format(f))
         }
     }
     // TEST RENDER (synthetic beat, injected state, no audio): production PlayerScreen, 8 frames 100 ms apart after one beat, to check drop headroom and motion in the real layout.
@@ -366,7 +366,7 @@ class ScreenShotTest {
                 clk.longValue = 1_000_000_000L + f * 100_000_000L
                 bt.floatValue = if (f == 0) 1f else 0.1f
                 composeRule.waitForIdle()
-                composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/player_drop_life_%d.png".format(f))
+                composeRule.captureShot("build/outputs/roborazzi/player_drop_life_%d.png".format(f))
             }
         } finally { com.abhi.musicapp.ui.components.clayClockOverride = null }
     }
@@ -384,7 +384,7 @@ class ScreenShotTest {
                 clk.longValue = 1_000_000_000L + f * 70_000_000L
                 bt.floatValue = if (f == 0) 1f else 0.1f
                 composeRule.waitForIdle()
-                composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/player_drop_multi_%d.png".format(f))
+                composeRule.captureShot("build/outputs/roborazzi/player_drop_multi_%d.png".format(f))
             }
         } finally { com.abhi.musicapp.ui.components.clayClockOverride = null }
     }
@@ -437,7 +437,7 @@ class ScreenShotTest {
         composeRule.onNode(androidx.compose.ui.test.hasScrollAction()).performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
         composeRule.onNode(androidx.compose.ui.test.hasScrollAction()).performTouchInput { swipeUp(startY = bottom - 10f, endY = top + 10f) }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/settings_transitions_scrolled.png")
+        composeRule.captureShot("build/outputs/roborazzi/settings_transitions_scrolled.png")
     }
     // Home scan ring: grey rays stay put, orange cluster advances (phase in ray steps). One row of 6 frames.
     @Test fun scanRingTravel() = shot("scan_ring_travel", 120) {

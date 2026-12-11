@@ -38,10 +38,10 @@ android {
         // coexist with the already-installed cand-0.1.0 app and never touch its data.
         debug {
             applicationIdSuffix = ".test"
-            resValue("string", "app_name", "just music")
+            resValue("string", "app_name", "Just Music")
         }
         release {
-            resValue("string", "app_name", "just music")
+            resValue("string", "app_name", "Just Music")
             isMinifyEnabled = false
         }
     }

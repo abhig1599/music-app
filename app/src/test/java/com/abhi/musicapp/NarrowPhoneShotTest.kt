@@ -40,13 +40,13 @@ class NarrowPhoneShotTest {
     @Test fun playerNarrow() {
         composeRule.setContent { FitDesignWidth { MusicAppTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) { PlayerScreen(onBack = {}, fixture = track) } } } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_player.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_player.png")
     }
 
     @Test fun homeNarrow() {
         composeRule.setContent { FitDesignWidth { MusicAppTheme { androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) { HomeScreen({}, {}, {}, {}, {}, {}, fixture = track) } } } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_home.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_home.png")
     }
 
     private fun bg(c: @androidx.compose.runtime.Composable () -> Unit): @androidx.compose.runtime.Composable () -> Unit = {
@@ -57,28 +57,28 @@ class NarrowPhoneShotTest {
         org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h1700dp-xhdpi")
         composeRule.setContent { FitDesignWidth { MusicAppTheme { bg { com.abhi.musicapp.ui.screens.SettingsScreen(onBack = {}) }() } } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_settings.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_settings.png")
     }
 
     @Test fun playerFontScale130() {
         org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
         composeRule.setContent { FitDesignWidth { MusicAppTheme { bg { PlayerScreen(onBack = {}, fixture = track) }() } } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_player_font130.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_player_font130.png")
     }
 
     /** Shipped wording: source label as the real app shows it. */
     @Test fun playerShippedWording() {
         composeRule.setContent { FitDesignWidth { MusicAppTheme { bg { PlayerScreen(onBack = {}, fixture = track, sourceLabel = "Local music") }() } } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_player_shipped_label.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_player_shipped_label.png")
     }
 
     /** Shipped Home (no fixture): real "Not checked" pill, empty library. */
     @Test fun homeShipped() {
         composeRule.setContent { FitDesignWidth { MusicAppTheme { bg { HomeScreen({}, {}, {}, {}, {}, {}) }() } } }
         composeRule.waitForIdle()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_home_shipped.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_home_shipped.png")
     }
 
     /** Reachability at 360x800: scroll the Settings list to the About rows, check displayed, tap one and check the VIEW intent. */
@@ -92,7 +92,7 @@ class NarrowPhoneShotTest {
         val node = composeRule.onNodeWithText("About the maker (portfolio)")
         node.performScrollTo()
         node.assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_settings_scrolled_to_about.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_settings_scrolled_to_about.png")
         node.performClick()
         val intent = org.robolectric.Shadows.shadowOf(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()).nextStartedActivity
         org.junit.Assert.assertEquals("https://abhicreative.world", intent.data.toString())
@@ -117,7 +117,7 @@ class NarrowPhoneShotTest {
         val rowBottom = composeRule.onNodeWithText("Track 01").getBoundsInRoot().bottom
         val barTop = composeRule.onNodeWithTag("miniPlayer").getBoundsInRoot().top // whole container incl. margins, not its text
         org.junit.Assert.assertTrue("last row must clear the pinned player (row bottom $rowBottom, player top $barTop)", rowBottom <= barTop)
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_home_shipped_scrolled.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_home_shipped_scrolled.png")
     }
 
     /** Shipped folder drill-in: Home passes the picked folder, the screen opens directly inside it. */
@@ -126,7 +126,7 @@ class NarrowPhoneShotTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Track 01").assertIsDisplayed()
         composeRule.onNodeWithText("Track 10").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_folder_drill_in.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_folder_drill_in.png")
     }
 
     /** Tapping a folder in the chooser opens its songs directly - no second chooser step. */
@@ -151,7 +151,7 @@ class NarrowPhoneShotTest {
         composeRule.onNodeWithText("days left", substring = true).assertDoesNotExist()
         org.junit.Assert.assertEquals(2, composeRule.onAllNodesWithText("file untouched", substring = true).fetchSemanticsNodes().size) // one per bin row
         composeRule.onNodeWithText("nothing is ever deleted automatically", substring = true).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_recycle_bin_shipped.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_recycle_bin_shipped.png")
     }
 
     /** Bin Delete forever: in-app confirmation on supported phones (Android 11+ system dialog follows). */
@@ -163,7 +163,7 @@ class NarrowPhoneShotTest {
         composeRule.onNodeWithContentDescription("Delete forever").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Delete forever?").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_bin_delete_confirm.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_bin_delete_confirm.png")
     }
 
     /** Bin Delete forever on Android 10 and older: explains permanent deletion is unavailable there. */
@@ -177,7 +177,7 @@ class NarrowPhoneShotTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("needs Android 11 or newer", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Delete forever?").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_bin_delete_confirm_unsupported.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_bin_delete_confirm_unsupported.png")
     }
 
     /** Shipped remove-from-library confirmation (player menu): app-hide wording, file stays on the phone. */
@@ -186,6 +186,6 @@ class NarrowPhoneShotTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Remove from library?").assertIsDisplayed()
         composeRule.onNodeWithText("The file stays on your phone untouched", substring = true).assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/narrow360_player_remove_confirm.png")
+        composeRule.captureShot("build/outputs/roborazzi/narrow360_player_remove_confirm.png")
     }
 }

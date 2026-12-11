@@ -1,5 +1,6 @@
 package com.abhi.musicapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,7 +42,6 @@ import com.abhi.musicapp.ui.theme.GeistMono
 import com.abhi.musicapp.ui.theme.GrayLight
 import com.abhi.musicapp.ui.theme.GrayText
 import com.abhi.musicapp.ui.theme.InkBlack
-import com.abhi.musicapp.ui.theme.Orangs
 import com.abhi.musicapp.ui.theme.PureWhite
 import com.abhi.musicapp.ui.theme.SurfaceSoft
 
@@ -99,30 +99,18 @@ fun SearchScreen(onBack: () -> Unit, fixture: SearchFixture = SearchFixture.None
             Text("Search", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack)
         }
         Spacer(Modifier.height(20.dp))
-        var focused by remember { mutableStateOf(false) }
-        val edge by androidx.compose.animation.animateColorAsState(if (focused) Orangs else com.abhi.musicapp.ui.theme.Hairline, androidx.compose.animation.core.tween(160), label = "fieldEdge")
-        Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(14.dp)).background(com.abhi.musicapp.ui.theme.Raised)
-                .border(if (focused) 1.5.dp else 1.dp, edge, RoundedCornerShape(14.dp)).padding(start = 14.dp, end = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_search), null, tint = if (focused) Orangs else GrayText, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.width(10.dp))
-            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                if (typed.isEmpty()) Text("Songs, artists or folders", fontSize = 17.sp, color = GrayText, maxLines = 1)
-                BasicTextField(
-                    typed, { typed = it }, singleLine = true, enabled = live,
-                    textStyle = TextStyle(fontSize = 17.sp, color = InkBlack),
-                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Orangs),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { SearchHistory.add(context, q); history = SearchHistory.load(context); keyboard?.hide() }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { focused = it.isFocused }.testTag("searchField"),
-                )
-            }
-            if (typed.isNotEmpty()) Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { typed = ""; runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_close), "Clear", tint = GrayText, modifier = Modifier.size(18.dp))
-            }
-        }
+        com.abhi.musicapp.ui.components.InputBox(
+            typed, { typed = it }, "Songs, artists or folders", enabled = live,
+            fieldModifier = Modifier.focusRequester(focus).testTag("searchField"),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { SearchHistory.add(context, q); history = SearchHistory.load(context); keyboard?.hide() }),
+            leading = { focused -> Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_search), null, tint = if (focused) InkBlack else GrayText, modifier = Modifier.size(20.dp)) },
+            trailing = {
+                if (typed.isNotEmpty()) Box(Modifier.size(40.dp).clip(androidx.compose.foundation.shape.CircleShape).clickable { typed = ""; runCatching { focus.requestFocus() } }, contentAlignment = Alignment.Center) {
+                    Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_close), "Clear", tint = GrayText, modifier = Modifier.size(18.dp))
+                }
+            },
+        )
         Spacer(Modifier.height(18.dp))
         androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
@@ -130,7 +118,7 @@ fun SearchScreen(onBack: () -> Unit, fixture: SearchFixture = SearchFixture.None
                 if (history.isNotEmpty()) {
                     item { Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("Recent", fontSize = 15.sp, fontWeight = FontWeight.Medium, color = GrayText, modifier = Modifier.weight(1f))
-                        Text("Clear all", fontSize = 14.sp, color = Orangs, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = live) { SearchHistory.clear(context); history = emptyList() }.padding(6.dp))
+                        Text("Clear all", fontSize = 14.sp, color = GrayText, modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(enabled = live) { SearchHistory.clear(context); history = emptyList() }.padding(6.dp))
                     } }
                     items(history.size) { k -> val h = history[k]
                         Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).clickable(enabled = live) { typed = h }.padding(start = 4.dp),
@@ -168,17 +156,16 @@ fun SearchScreen(onBack: () -> Unit, fixture: SearchFixture = SearchFixture.None
     }
 }
 
-/** [text] with every match of [q] in the accent colour. */
+/** [text] with every match of [q] in bold (neutral colours: the search screen keeps orange out). */
 @Composable
 private fun highlight(text: String, q: String): androidx.compose.ui.text.AnnotatedString {
-    val accent = Orangs
     return androidx.compose.ui.text.buildAnnotatedString {
         append(text)
         if (q.isEmpty()) return@buildAnnotatedString
         var from = 0
         while (true) {
             val at = text.indexOf(q, from, ignoreCase = true); if (at < 0) break
-            addStyle(androidx.compose.ui.text.SpanStyle(color = accent), at, at + q.length); from = at + q.length
+            addStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold), at, at + q.length); from = at + q.length
         }
     }
 }

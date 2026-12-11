@@ -3,7 +3,9 @@ package com.abhi.musicapp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.abhi.musicapp.library.PlaylistStore
@@ -39,5 +41,25 @@ class PlaylistUiTest {
         assertEquals("Gym", p.name)
         assertEquals(listOf(7L), p.songIds)
         assertEquals(true, done)
+    }
+
+    /** The name field must take focus (that is what opens the keyboard) when the sheet switches to New playlist. */
+    @Test fun newPlaylistFieldTakesFocus() {
+        rule.setContent { MusicAppTheme { AddToPlaylistSheet(songId = 7L) {} } }
+        rule.onNodeWithText("New playlist").performClick()
+        rule.mainClock.advanceTimeBy(1_000); rule.waitForIdle()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).assertIsFocused()
+    }
+
+    /** The keyboard's Done key creates the playlist (the keyboard can hide the Create button). */
+    @Test fun keyboardDoneCreatesPlaylist() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        java.io.File(ctx.filesDir, "playlists.json").delete()
+        rule.setContent { MusicAppTheme { AddToPlaylistSheet(songId = 9L) {} } }
+        rule.onNodeWithText("New playlist").performClick()
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Run")
+        rule.onNode(androidx.compose.ui.test.hasSetTextAction()).performImeAction()
+        rule.waitForIdle()
+        assertEquals(listOf(9L), PlaylistStore(ctx).load().single { it.name == "Run" }.songIds)
     }
 }

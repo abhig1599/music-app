@@ -66,6 +66,6 @@ class FerrofluidRenderTest {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/ferrofluid_states.png")
+        rule.captureShot("build/outputs/roborazzi/ferrofluid_states.png")
     }
 }

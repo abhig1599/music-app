@@ -21,7 +21,7 @@ class SplashShotTest {
     private fun shot(name: String, dark: Boolean, travel: Float, spin: Float) {
         ThemeState.mode.value = if (dark) ThemeState.Mode.DARK else ThemeState.Mode.LIGHT
         rule.setContent { MusicAppTheme { SplashFrame(travel, spin) } }
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        rule.captureShot("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun lightFinal() = shot("splash_light_final", false, 1f, 0f)
@@ -38,7 +38,7 @@ class OnboardingOverSplashShotTest {
         ThemeState.mode.value = if (dark) ThemeState.Mode.DARK else ThemeState.Mode.LIGHT
         rule.setContent { MusicAppTheme { com.abhi.musicapp.ui.screens.OnboardingScreen(onDone = {}, initialStep = step) } }
         rule.mainClock.advanceTimeBy(2000)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        rule.captureShot("build/outputs/roborazzi/$name.png")
     }
     @Test fun permissionsLight() = shot("onboarding_permissions_light", false, 2)
     @Test fun permissionsDark() = shot("onboarding_permissions_dark", true, 2)

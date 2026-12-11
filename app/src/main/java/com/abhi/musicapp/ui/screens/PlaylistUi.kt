@@ -1,8 +1,11 @@
 package com.abhi.musicapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +50,7 @@ import com.abhi.musicapp.ui.theme.InkBlack
  * 'Add to playlist' sheet / 'New playlist' card colours, but the layout is NOT measured from Figma (adaptation).
  * Never deletes audio files.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
     // Lark-style: "+ New playlist" first, then every playlist with a cover mark and count. Tap adds (or removes, when the
@@ -63,17 +68,16 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
     var removed by remember { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(doneName) { if (doneName != null) { kotlinx.coroutines.delay(650); onDone() } }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val sheet = remember { androidx.compose.animation.core.Animatable(1f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { sheet.animateTo(0f, androidx.compose.animation.core.tween(com.abhi.musicapp.ui.MotionSpec.SHEET_IN_MS, easing = com.abhi.musicapp.ui.MotionSpec.EnterEasing)) }
-    Box(Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Scrim.copy(alpha = com.abhi.musicapp.ui.theme.Scrim.alpha * (1f - sheet.value))).clickable { onDone() }) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().androidxImePadding()
-                .graphicsLayerTranslate(sheet.value)
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(com.abhi.musicapp.ui.theme.SheetFill).clickable(enabled = false) {}.padding(horizontal = 18.dp),
-        ) {
-            Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(40.dp, 5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.Panel))
-            Spacer(Modifier.height(14.dp))
+    // Material's modal sheet lives in its own window and sits on top of the keyboard (the name field and the
+    // Create button stay visible while typing, like an iPhone sheet), the same as the Add API Key sheet.
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDone,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = com.abhi.musicapp.ui.theme.SheetFill, tonalElevation = 0.dp, scrimColor = com.abhi.musicapp.ui.theme.Scrim,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 14.dp).size(40.dp, 5.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.Panel)) },
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).navigationBarsPadding()) {
             val n = doneName
             if (n != null) {
                 Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -90,14 +94,19 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
                 Text("No song is loaded.", fontSize = 14.sp, color = GrayText); Spacer(Modifier.height(24.dp)); return@Column
             }
             if (creating) {
-                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-                Box(Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(12.dp)).background(com.abhi.musicapp.ui.theme.Raised)
-                    .border(1.5.dp, com.abhi.musicapp.ui.theme.Orangs, RoundedCornerShape(12.dp)).padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
-                    if (name.isEmpty()) Text("Playlist name", fontSize = 16.sp, color = GrayText)
-                    BasicTextField(name, { name = it; error = null }, singleLine = true, textStyle = TextStyle(fontSize = 16.sp, color = InkBlack),
-                        cursorBrush = androidx.compose.ui.graphics.SolidColor(com.abhi.musicapp.ui.theme.Orangs),
-                        modifier = Modifier.fillMaxWidth().focusRequesterCompat(focus))
+                // Shared by the Create button and the keyboard's Done key (the keyboard can cover the buttons).
+                fun createAndAdd() {
+                    if (name.isBlank()) return
+                    if (store.create(name)) { store.addSong(name.trim(), songId); doneName = name.trim() }
+                    else error = "A playlist with that name already exists."
                 }
+                androidx.compose.runtime.LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+                com.abhi.musicapp.ui.components.InputBox(
+                    name, { name = it; error = null }, "Playlist name",
+                    fieldModifier = Modifier.focusRequesterCompat(focus),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Done),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { createAndAdd() }),
+                )
                 error?.let { Text(it, fontSize = 13.sp, color = GrayText, modifier = Modifier.padding(top = 6.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
@@ -105,8 +114,7 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
                         contentAlignment = Alignment.Center) { Text("Cancel", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack) }
                     Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(if (name.isBlank()) com.abhi.musicapp.ui.theme.Panel else com.abhi.musicapp.ui.theme.Orangs)
                         .clickable(enabled = name.isNotBlank()) {
-                            if (store.create(name)) { store.addSong(name.trim(), songId); doneName = name.trim() }
-                            else error = "A playlist with that name already exists."
+                            createAndAdd()
                         }, contentAlignment = Alignment.Center) { Text("Create & add", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = if (name.isBlank()) GrayText else com.abhi.musicapp.ui.theme.OnAccent) }
                 }
                 Spacer(Modifier.height(24.dp))

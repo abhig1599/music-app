@@ -14,7 +14,7 @@ class SeparateTestAppTest {
     @Test fun debugBuildHasSeparateIdAndLabel() {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         assertEquals("com.abhi.musicapp.test", app.packageName)
-        assertEquals("just music", app.applicationInfo.loadLabel(app.packageManager).toString())
+        assertEquals("Just Music", app.applicationInfo.loadLabel(app.packageManager).toString())
         assertEquals("0.1.9-test.1", app.packageManager.getPackageInfo(app.packageName, 0).versionName)
     }
 }

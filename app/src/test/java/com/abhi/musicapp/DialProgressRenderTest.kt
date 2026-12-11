@@ -37,6 +37,6 @@ class DialProgressRenderTest {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/player_dial_0_25_50_100.png")
+        rule.captureShot("build/outputs/roborazzi/player_dial_0_25_50_100.png")
     }
 }

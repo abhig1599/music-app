@@ -1,5 +1,6 @@
 package com.abhi.musicapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -67,23 +68,19 @@ internal fun customSleepMs(h: String, m: String): Long? {
     return if (total <= 0L || total > 24 * 3_600_000L) null else total
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun BottomSheet(heightDp: Int, onDismiss: () -> Unit, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
-    // Slides up from the bottom (260 ms) while the scrim fades in; the same sheet for sleep, speed and lyrics.
-    val enter = remember { androidx.compose.animation.core.Animatable(1f) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { enter.animateTo(0f, androidx.compose.animation.core.tween(com.abhi.musicapp.ui.MotionSpec.SHEET_IN_MS, easing = com.abhi.musicapp.ui.MotionSpec.EnterEasing)) }
-    Box(Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Scrim.copy(alpha = com.abhi.musicapp.ui.theme.Scrim.alpha * (1f - enter.value))).clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) { onDismiss() }) {
-        Column(
-            Modifier.align(Alignment.BottomCenter).imePadding().fillMaxWidth().height(heightDp.dp)
-                .graphicsLayer { translationY = enter.value * size.height }
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)).background(SheetFill)
-                .clickable(indication = null, interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }) {}
-                .padding(horizontal = 24.dp),
-        ) {
-            Box(Modifier.padding(top = 10.dp).align(Alignment.CenterHorizontally).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Panel))
-            Spacer(Modifier.height(16.dp))
-            content()
-        }
+    // The same sheet for sleep, custom time, speed and lyrics. Material's modal sheet has its own window and sits on
+    // top of the keyboard (the custom time fields and Continue stay visible while typing), like the Add API Key sheet.
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = SheetFill, tonalElevation = 0.dp, scrimColor = com.abhi.musicapp.ui.theme.Scrim,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = { Box(Modifier.padding(top = 10.dp, bottom = 16.dp).size(width = 40.dp, height = 5.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Panel)) },
+    ) {
+        Column(Modifier.fillMaxWidth().height((heightDp - 31).dp).padding(horizontal = 24.dp), content = content)
     }
 }
 
@@ -134,15 +131,14 @@ internal fun CustomSleepSheet(onDismiss: () -> Unit, onBack: () -> Unit, initial
         Text("Custom time", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Same input box as everywhere else; the digits stay large and monospaced so the time reads at a glance.
             @Composable fun box(v: String, unit: String, set: (String) -> Unit, modifier: Modifier) {
-                Row(modifier.height(56.dp).clip(RoundedCornerShape(10.dp)).background(GrayLight.copy(alpha = 0.5f)).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicTextField(v, { set(it.filter(Char::isDigit).take(2)) }, singleLine = true,
-                        textStyle = TextStyle(fontFamily = GeistMono, fontSize = 24.sp, color = if (v.isEmpty()) GrayText else InkBlack),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), cursorBrush = SolidColor(Orangs),
-                        decorationBox = { inner -> Box { if (v.isEmpty()) Text("00", fontFamily = GeistMono, fontSize = 24.sp, color = GrayText); inner() } },
-                        modifier = Modifier.weight(1f))
-                    Text(unit, fontFamily = GeistMono, fontSize = 13.sp, color = GrayText)
-                }
+                com.abhi.musicapp.ui.components.InputBox(
+                    v, { set(it.filter(Char::isDigit).take(2)) }, "00", modifier = modifier,
+                    textStyle = TextStyle(fontFamily = GeistMono, fontSize = 22.sp),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    trailing = { Text(unit, fontFamily = GeistMono, fontSize = 13.sp, color = GrayText, modifier = Modifier.padding(end = 8.dp)) },
+                )
             }
             box(h, "H", { h = it }, Modifier.weight(1f))
             box(m, "M", { m = it }, Modifier.weight(1f))

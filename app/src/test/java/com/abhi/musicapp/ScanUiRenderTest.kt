@@ -38,7 +38,7 @@ class ScanUiRenderTest {
         rule.onNodeWithContentDescription("Scan device").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("scanNotice").assertExists()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/scan_notice_home.png")
+        rule.captureShot("build/outputs/roborazzi/scan_notice_home.png")
     }
 
     /** Rays mid-rotation (frames 0 ms and 350 ms) next to the idle dial. */
@@ -46,6 +46,6 @@ class ScanUiRenderTest {
         rule.mainClock.autoAdvance = false
         rule.setContent { MusicAppTheme { Box(Modifier.size(300.dp).background(androidx.compose.material3.MaterialTheme.colorScheme.background), contentAlignment = Alignment.Center) { ScanRays(Modifier.size(147.dp), scanning = true) } } }
         rule.mainClock.advanceTimeBy(350)
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/scan_rays_spinning_350ms.png")
+        rule.captureShot("build/outputs/roborazzi/scan_rays_spinning_350ms.png")
     }
 }

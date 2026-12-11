@@ -1,5 +1,8 @@
 package com.abhi.musicapp.ui.screens
 
+import com.abhi.musicapp.ui.theme.Bg
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,7 +78,7 @@ enum class DlFixture { None, LinkAdded, Loading, Songs }
 private enum class Source { YOUTUBE, SPOTIFY }
 
 /**
- * Download Playlist (Figma 59-888 .. 59-1231). Pick YouTube (Spotify is coming soon), paste a playlist or video link,
+ * Download Playlist (Figma 59-888 .. 59-1231). Pick Spotify or YouTube, paste a playlist or video link,
  * tap the download button to list its songs, drop any you don't want (X), then "+ add all Songs" queues them. The
  * queue keeps running in the background; "Downloads" opens its progress. Use only for audio you have the right to save.
  */
@@ -95,14 +98,25 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
     var queued by remember { mutableStateOf(false) }
     if (live) LaunchedEffect(Unit) { DownloadCenter.load(ctx) }
     val jobs by DownloadCenter.jobs.collectAsState()
-    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     val fetch: () -> Unit = {
-        if (live && link.isNotBlank() && !loading) {
+        val wrongSource = when {
+            source == Source.SPOTIFY && !com.abhi.musicapp.download.SpotifyPlaylists.isSpotifyLink(link.trim()) ->
+                "Only Spotify playlist links work here. For a YouTube link, switch to YouTube."
+            source == Source.YOUTUBE && !isYouTubeLink(link.trim()) ->
+                "Only YouTube links work here. For a Spotify link, switch to Spotify."
+            else -> null
+        }
+        if (live && link.isNotBlank() && wrongSource != null) { error = wrongSource; found = null }
+        else if (live && link.isNotBlank() && !loading) {
             keyboard?.hide(); loading = true; error = null; found = null; removed = emptySet(); queued = false
             scope.launch {
-                try { found = DownloadEngine.current.inspect(ctx, link.trim()).also { playlistName = it.title } }
+                try {
+                    val l = link.trim()
+                    found = (if (source == Source.SPOTIFY) com.abhi.musicapp.download.SpotifyPlaylists.read(l)
+                        else DownloadEngine.current.inspect(ctx, l)).also { playlistName = it.title }
+                }
                 catch (e: DownloadException) { error = e.message }
                 catch (e: Exception) { error = "That link couldn't be read: ${e.message ?: "unknown error"}." }
                 loading = false
@@ -110,7 +124,10 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
         }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 41.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val pl = found
+    var renaming by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 41.dp, bottom = if (pl != null) 112.dp else 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -131,14 +148,14 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
                 // Source: Spotify (coming soon) and YouTube. The active one is solid orange (the 10% accent), the other neutral.
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val sp = source == Source.SPOTIFY
-                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (sp) Orangs else Raised).clickable { source = Source.SPOTIFY }
+                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (sp) Orangs else Raised).clickable { if (source != Source.SPOTIFY) { source = Source.SPOTIFY; link = ""; found = null; error = null; queued = false } }
                         .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.hi_spotify), null, tint = if (sp) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("Spotify", fontFamily = GeistMono, fontSize = 13.sp, fontWeight = if (sp) FontWeight.Medium else FontWeight.Normal, color = if (sp) OnAccent else InkBlack)
                     }
                     val yt = source == Source.YOUTUBE
-                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (yt) Orangs else Raised).clickable { source = Source.YOUTUBE }
+                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (yt) Orangs else Raised).clickable { if (source != Source.YOUTUBE) { source = Source.YOUTUBE; link = ""; found = null; error = null; queued = false } }
                         .padding(horizontal = 16.dp).testTag("sourceYouTube"), verticalAlignment = Alignment.CenterVertically) {
                         Icon(painterResource(R.drawable.hi_youtube), null, tint = if (yt) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
@@ -148,40 +165,24 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
                 Spacer(Modifier.height(16.dp))
             }
         }
-        if (source == Source.SPOTIFY) {
-            item {
-                Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(painterResource(R.drawable.hi_spotify), null, tint = GrayText, modifier = Modifier.size(40.dp))
-                    Spacer(Modifier.height(12.dp))
-                    Text("Spotify is coming soon", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
-                    Spacer(Modifier.height(6.dp))
-                    Text("Use a YouTube playlist link for now.", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, textAlign = TextAlign.Center)
-                }
-            }
-            return@LazyColumn
-        }
         item {
             // Link field with Paste, and the download button (spins while the playlist is read).
-            Row(Modifier.fillMaxWidth().height(48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(Raised).border(1.dp, Hairline, RoundedCornerShape(10.dp))
-                    .padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (link.isEmpty()) Text("Add playlist link...", fontSize = 15.sp, color = GrayText, maxLines = 1)
-                        BasicTextField(link, { link = it; error = null }, singleLine = true, enabled = live,
-                            textStyle = TextStyle(fontSize = 15.sp, color = InkBlack), cursorBrush = androidx.compose.ui.graphics.SolidColor(Orangs),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { fetch() }), modifier = Modifier.fillMaxWidth().testTag("playlistLink"))
-                    }
-                    if (link.isEmpty()) Text("Paste", fontFamily = GeistMono, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = OnAccent,
-                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Orangs).clickable(enabled = live) { clip.getText()?.text?.trim()?.let { link = it } }
-                            .padding(horizontal = 10.dp, vertical = 6.dp))
-                }
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(if (link.isNotBlank()) Orangs else Raised)
+            Row(Modifier.fillMaxWidth().height(com.abhi.musicapp.ui.components.InputSpec.Height), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                com.abhi.musicapp.ui.components.InputBox(
+                    link, { link = it; error = null }, if (source == Source.SPOTIFY) "Spotify playlist link" else "YouTube playlist or video link", modifier = Modifier.weight(1f), enabled = live,
+                    fieldModifier = Modifier.testTag("playlistLink"),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = { fetch() }),
+                )
+                Box(Modifier.size(com.abhi.musicapp.ui.components.InputSpec.Height).clip(RoundedCornerShape(com.abhi.musicapp.ui.components.InputSpec.Radius)).background(if (link.isNotBlank()) Orangs else Raised)
                     .clickable(enabled = link.isNotBlank() && !loading) { fetch() }.testTag("fetchPlaylist"), contentAlignment = Alignment.Center) {
                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = if (link.isNotBlank()) OnAccent else InkBlack, strokeWidth = 2.dp)
                     else Icon(painterResource(R.drawable.hi_download), "Read playlist", tint = if (link.isNotBlank()) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
                 }
             }
+        }
+        if (source == Source.SPOTIFY && found == null && error == null && !loading) item {
+            Text("Public playlists · first ${com.abhi.musicapp.download.SpotifyPlaylists.EMBED_LIMIT} songs", fontFamily = GeistMono, fontSize = 11.sp, color = GrayText)
         }
         error?.let { e -> item { Text(e, fontFamily = GeistMono, fontSize = 12.sp, color = androidx.compose.ui.graphics.Color(0xFFE5484D), modifier = Modifier.padding(top = 4.dp)) } }
         if (loading) item {
@@ -192,73 +193,91 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
                 Text("The first time can take a few seconds", fontFamily = GeistMono, fontSize = 11.sp, color = GrayText)
             }
         }
-        val pl = found
         if (pl != null) {
             val chosen = pl.tracks.filterNot { it.id in removed }
             val byId = jobs.associateBy { it.trackId }
             item {
-                Column(Modifier.padding(top = 8.dp)) {
-                    if (queued) {
-                        // Figma "Start Downloading / downloaded 10 songs".
-                        val doneCount = chosen.count { byId[it.id]?.status == DownloadJob.Status.DONE }
-                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(painterResource(musicBlob(pl.title)), null, tint = Orangs, modifier = Modifier.size(36.dp))
-                            Spacer(Modifier.height(6.dp))
-                            Text(if (doneCount == chosen.size) "All downloaded" else "Downloading", fontSize = 14.sp, color = InkBlack)
-                            Text("downloaded $doneCount of ${chosen.size} songs", fontFamily = GeistMono, fontSize = 11.sp, color = GrayText)
+                // The playlist as one bordered card: header (name, count, rename), then the numbered song list.
+                val shape = RoundedCornerShape(16.dp)
+                Column(Modifier.padding(top = 8.dp).fillMaxWidth().clip(shape).background(Raised).border(1.dp, Hairline, shape).testTag("playlistCard")) {
+                    Row(Modifier.fillMaxWidth().padding(start = 14.dp, end = 10.dp, top = 14.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)).background(Panel), contentAlignment = Alignment.Center) {
+                            Icon(painterResource(if (source == Source.SPOTIFY) R.drawable.hi_spotify else R.drawable.hi_youtube), null, tint = InkBlack, modifier = Modifier.size(22.dp))
                         }
-                    } else {
-                        Text("${chosen.size} songs", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText)
-                        Spacer(Modifier.height(8.dp))
-                        // Saved as a playlist under this name (the YouTube playlist's own title unless you change it).
-                        Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(Raised).border(1.dp, Hairline, RoundedCornerShape(10.dp)).padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Text("Playlist", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText)
-                            Spacer(Modifier.width(10.dp))
-                            BasicTextField(playlistName, { playlistName = it }, singleLine = true, enabled = live,
-                                textStyle = TextStyle(fontSize = 15.sp, color = InkBlack), cursorBrush = androidx.compose.ui.graphics.SolidColor(Orangs),
-                                modifier = Modifier.weight(1f).testTag("playlistName"))
-                            Icon(painterResource(R.drawable.hi_playlist_add), null, tint = GrayText, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(playlistName.ifBlank { pl.title }, fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val doneCount = chosen.count { byId[it.id]?.status == DownloadJob.Status.DONE }
+                            Text(
+                                if (queued) (if (doneCount == chosen.size) "All ${chosen.size} downloaded" else "Downloading · $doneCount of ${chosen.size}")
+                                else (if (chosen.size == 1) "1 song" else "${chosen.size} songs") + " · " + (if (source == Source.SPOTIFY) "Spotify" else "YouTube"),
+                                fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, maxLines = 1)
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Box(Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(10.dp)).background(if (chosen.isEmpty()) Panel else Orangs)
-                            .clickable(enabled = live && chosen.isNotEmpty()) { DownloadCenter.enqueue(ctx, playlistName.trim().ifBlank { pl.title }, chosen); queued = true }.testTag("addAll"),
-                            contentAlignment = Alignment.Center) {
-                            Text("+ add all Songs", fontFamily = GeistMono, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = if (chosen.isEmpty()) GrayText else OnAccent)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        Text("Only download audio you have the right to save.", fontFamily = GeistMono, fontSize = 10.sp, color = GrayText)
+                        if (!queued && live) Text(if (renaming) "Done" else "Rename", fontFamily = GeistMono, fontSize = 12.sp, color = InkBlack,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Panel).clickable { renaming = !renaming }.padding(horizontal = 10.dp, vertical = 7.dp).testTag("renamePlaylist"))
                     }
+                    if (renaming && !queued) Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp)) {
+                        com.abhi.musicapp.ui.components.InputBox(playlistName, { playlistName = it }, "Playlist name", fieldModifier = Modifier.testTag("playlistName"),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { renaming = false; keyboard?.hide() }))
+                    }
+                    if (queued) {
+                        val done = chosen.count { byId[it.id]?.status == DownloadJob.Status.DONE }
+                        val f = if (chosen.isEmpty()) 0f else done.toFloat() / chosen.size
+                        Box(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp).fillMaxWidth().height(3.dp).clip(CircleShape).background(Panel)) {
+                            Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(CircleShape).background(Orangs))
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+                    chosen.forEachIndexed { i, t ->
+                        if (i > 0) Box(Modifier.padding(start = 50.dp).fillMaxWidth().height(1.dp).background(Hairline))
+                        TrackRow(i + 1, t.title, t.artist.ifBlank { "Unknown artist" }, byId[t.id].takeIf { queued }) { if (!queued) removed = removed + t.id }
+                    }
+                    if (chosen.isEmpty()) Text("No songs left. Load the link again to start over.", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, modifier = Modifier.padding(16.dp))
                 }
             }
-            items(chosen.size, key = { chosen[it].id }) { i ->
-                val t = chosen[i]
-                TrackRow(t.title, t.artist.ifBlank { "Unknown artist" }, byId[t.id].takeIf { queued }) {
-                    if (!queued) removed = removed + t.id
-                }
+            item { Text("Only download audio you have the right to save.", fontFamily = GeistMono, fontSize = 10.sp, color = GrayText, modifier = Modifier.padding(top = 4.dp, start = 4.dp)) }
+        }
+    }
+    // One action, pinned where the thumb is: download, then a way to the download list.
+    if (pl != null) {
+        val chosen = pl.tracks.filterNot { it.id in removed }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Bg)) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            val enabled = live && (queued || chosen.isNotEmpty())
+            Box(Modifier.padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding().fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp))
+                .background(if (queued) Raised else if (chosen.isEmpty()) Panel else Orangs)
+                .then(if (queued) Modifier.border(1.dp, Hairline, RoundedCornerShape(12.dp)) else Modifier)
+                .clickable(enabled = enabled) {
+                    if (queued) onOpenQueue()
+                    else { renaming = false; DownloadCenter.enqueue(ctx, playlistName.trim().ifBlank { pl.title }, chosen); queued = true }
+                }.testTag("addAll"), contentAlignment = Alignment.Center) {
+                Text(when { queued -> "View downloads"; chosen.size == 1 -> "Download 1 song"; else -> "Download ${chosen.size} songs" },
+                    fontFamily = GeistMono, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                    color = if (queued) InkBlack else if (chosen.isEmpty()) GrayText else OnAccent)
             }
         }
+    }
     }
 }
 
-/** One song: placeholder art, title, "by artist", and the right-hand state (X before queueing; status after). */
+/** One numbered song row inside the playlist card; X before queueing, download state after. */
 @Composable
-private fun TrackRow(title: String, sub: String, job: DownloadJob?, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).background(Raised).border(1.dp, Hairline, RoundedCornerShape(12.dp)).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel), contentAlignment = Alignment.Center) {
-            Icon(painterResource(musicBlob(title)), null, tint = GrayText, modifier = Modifier.size(30.dp))
-        }
-        Spacer(Modifier.width(12.dp))
+private fun TrackRow(n: Int, title: String, sub: String, job: DownloadJob?, onRemove: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(n.toString().padStart(2, '0'), fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, modifier = Modifier.width(36.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, color = InkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text("by $sub", fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 12.sp, color = GrayText, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (job == null) Box(Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onRemove), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.hi_close), "Remove $title", tint = InkBlack, modifier = Modifier.size(20.dp))
+            Icon(painterResource(R.drawable.hi_close), "Remove $title", tint = GrayText, modifier = Modifier.size(16.dp))
         } else JobState(job)
     }
 }
+
+/** Accepts youtube.com (www, m, music) and youtu.be links. */
+internal fun isYouTubeLink(link: String): Boolean =
+    Regex("""^(https?://)?([a-z0-9-]+\.)?(youtube\.com|youtu\.be)/""", RegexOption.IGNORE_CASE).containsMatchIn(link.trim())
 
 /** Figma Download Detail states: ! failed, orange ring while downloading, filled check when done, empty ring while waiting. */
 @Composable

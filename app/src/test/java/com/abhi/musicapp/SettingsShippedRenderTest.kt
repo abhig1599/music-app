@@ -35,7 +35,7 @@ class SettingsShippedRenderTest {
         vs.setHidden("/storage/emulated/0/Recordings/Voice", true)
         rule.setContent { MusicAppTheme { SettingsScreen(onBack = {}, startExpanded = true, previewFolders = folders) } }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        rule.captureShot("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun normalFont() = render("settings_shipped_expanded_font100", 1.0f)

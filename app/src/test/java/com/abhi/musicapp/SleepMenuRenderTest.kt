@@ -33,7 +33,7 @@ class SleepMenuRenderTest {
     private fun shot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
         rule.setContent { MusicAppTheme { Box(Modifier.fillMaxSize().background(androidx.compose.material3.MaterialTheme.colorScheme.background)) { content() } } }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+        rule.captureShot("build/outputs/roborazzi/$name.png")
     }
 
     @Test fun sleepSheet() = shot("sleep_sheet") { SleepTimerSheet {} }

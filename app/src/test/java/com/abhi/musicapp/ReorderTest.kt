@@ -68,23 +68,23 @@ class ReorderTest {
                 PlaylistSongList(songs, onPlay = { played = it }, onMove = { f, t -> songs = moveItem(songs, f, t) })
             } }
         }
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/playlist_list_before.png")
+        rule.captureShot("build/outputs/roborazzi/playlist_list_before.png")
         val rowPx = 76f * 3f // xxhdpi
         rule.onNodeWithTag("handle_0", useUnmergedTree = true).performTouchInput {
             down(center); moveBy(Offset(0f, rowPx * 0.9f)); moveBy(Offset(0f, rowPx * 0.9f)) // about 1.7 rows after touch slop: lands on index 2
         }
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/playlist_list_dragging.png")
+        rule.captureShot("build/outputs/roborazzi/playlist_list_dragging.png")
         rule.onNodeWithTag("handle_0", useUnmergedTree = true).performTouchInput { up() }
         rule.waitForIdle()
         assertEquals(listOf(2, 3, 1, 4, 5), songs.map { it.id.toInt() })
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/playlist_list_after.png")
+        rule.captureShot("build/outputs/roborazzi/playlist_list_after.png")
         assertEquals(-1, played) // a drag never starts playback
     }
 
     @Test fun queueSheetRender() {
         var items by mutableStateOf((1..6).map { QueueEntry("$it", "Song $it", "Artist $it") })
         rule.setContent { MusicAppTheme { QueueSheetContent(items, current = 1, onMove = { f, t -> items = moveItem(items, f, t) }, onPlay = {}, onClose = {}) } }
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/queue_sheet.png")
+        rule.captureShot("build/outputs/roborazzi/queue_sheet.png")
         // Figma sheet starts at y 436, so the first three 78dp rows (72 + 6 gap) are on screen without scrolling.
         // Drag row 3 up by one row pitch (plus touch slop).
         rule.onNodeWithTag("qhandle_2", useUnmergedTree = true).performTouchInput { down(center); moveBy(Offset(0f, -(78.dp.toPx() + 8.dp.toPx()))); up() }

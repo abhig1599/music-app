@@ -52,6 +52,6 @@ class CentreDiscTest {
             }
         }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/centre_disc_flip_filmstrip.png")
+        rule.captureShot("build/outputs/roborazzi/centre_disc_flip_filmstrip.png")
     }
 }

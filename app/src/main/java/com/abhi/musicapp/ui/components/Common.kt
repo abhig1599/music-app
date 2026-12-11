@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package com.abhi.musicapp.ui.components
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import com.abhi.musicapp.ui.pressScale
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -375,4 +376,16 @@ fun NowPlayingBar(
         }
     }
     }
+}
+
+
+/**
+ * Decoration for a text field that fills its whole box: the text stays vertically centred, and a tap anywhere
+ * on the box (not only on the thin line of text) focuses the field and opens the keyboard.
+ */
+val CenteredFieldBox: @androidx.compose.runtime.Composable (@androidx.compose.runtime.Composable () -> Unit) -> Unit = { inner ->
+    androidx.compose.foundation.layout.Box(
+        androidx.compose.ui.Modifier.fillMaxHeight(),
+        contentAlignment = androidx.compose.ui.Alignment.CenterStart,
+    ) { inner() }
 }

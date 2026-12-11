@@ -36,7 +36,7 @@ class PlayerProgressAndHoldTest {
         val st = PlayerUiState(title = "Test track", isPlaying = true, positionMs = 47_500L, durationMs = 190_000L, hasTrack = true)
         rule.setContent { MusicAppTheme { PlayerScreen(onBack = {}, fixture = st, sourceLabel = "Local music", progressInFixture = true) } }
         rule.waitForIdle()
-        rule.onRoot().captureRoboImage("build/outputs/roborazzi/player_progress_25_screen.png")
+        rule.captureShot("build/outputs/roborazzi/player_progress_25_screen.png")
     }
 
     private fun harness(log: MutableList<String>) = rule.setContent {

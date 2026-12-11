@@ -60,9 +60,11 @@ internal object YtDlpEngine : DownloadEngine {
             prepare(ctx)
             dir.mkdirs()
             dir.listFiles()?.filter { it.name.startsWith(track.id + ".") }?.forEach { it.delete() }
-            val req = YoutubeDLRequest(track.url)
+            // A Spotify song: find its YouTube upload first (see SongMatch).
+            val url = if (SongMatch.isMatch(track.url)) resolveMatch(track) else track.url
+            val req = YoutubeDLRequest(url)
                 .addOption("-f", "bestaudio[ext=m4a]/bestaudio")
-                .addOption("-o", File(dir, "%(id)s.%(ext)s").absolutePath)
+                .addOption("-o", File(dir, "${track.id}.%(ext)s").absolutePath)
                 .addOption("--no-playlist").addOption("--no-mtime").addOption("--no-warnings")
             if (wantLyrics) req.addOption("--write-subs").addOption("--sub-langs", "en.*,.*orig").addOption("--sub-format", "vtt")
             try {
@@ -75,6 +77,22 @@ internal object YtDlpEngine : DownloadEngine {
             files.filter { it != audio }.forEach { it.delete() }
             DownloadedFiles(audio, lrc)
         }
+
+    /** Searches YouTube for the song and returns the best match's address. */
+    private fun resolveMatch(track: RemoteTrack): String {
+        val w = SongMatch.parse(track.url) ?: throw DownloadException("This song's details are missing.")
+        val req = YoutubeDLRequest("ytsearch8:" + SongMatch.query(w)).addOption("--flat-playlist").addOption("-J").addOption("--no-warnings")
+        val res = try { YoutubeDL.getInstance().execute(req, track.id) }
+            catch (e: YoutubeDL.CanceledException) { throw kotlinx.coroutines.CancellationException("cancelled") }
+            catch (e: Throwable) { throw DownloadException(friendly(e.message)) }
+        val entries = runCatching { JSONObject(res.out).optJSONArray("entries") }.getOrNull()
+        val candidates = (0 until (entries?.length() ?: 0)).mapNotNull { i ->
+            val o = entries!!.optJSONObject(i) ?: return@mapNotNull null
+            val t = track(o) ?: return@mapNotNull null
+            SongMatch.Candidate(t.url, t.title, o.optString("channel").ifBlank { o.optString("uploader") }, t.durationSec)
+        }
+        return SongMatch.pick(candidates, w)?.url ?: throw DownloadException("Couldn't find this song on YouTube.")
+    }
 
     override fun cancel(trackId: String) { runCatching { YoutubeDL.getInstance().destroyProcessById(trackId) } }
 

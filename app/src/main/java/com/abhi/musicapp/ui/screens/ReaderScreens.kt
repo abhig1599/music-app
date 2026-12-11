@@ -1,5 +1,6 @@
 package com.abhi.musicapp.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -86,34 +87,20 @@ import kotlinx.coroutines.withContext
 /** Where to create a Gemini key (Google AI Studio). */
 const val GEMINI_KEY_URL = "https://aistudio.google.com/apikey"
 
-/** Figma reader field: 49dp, r10, hairline border, Geist Mono hint. */
+/** Reader field (key, name, address): the app's shared [com.abhi.musicapp.ui.components.InputBox], with Show/Hide for keys. */
 @Composable
 internal fun ReaderField(value: String, onChange: (String) -> Unit, hint: String, secret: Boolean = false, url: Boolean = false, tag: String = hint) {
     var shown by remember { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().height(49.dp).clip(RoundedCornerShape(10.dp)).background(Raised)
-            .border(1.dp, Hairline, RoundedCornerShape(10.dp)).padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (value.isEmpty()) Text(hint, fontFamily = GeistMono, fontSize = 15.sp, color = GrayText, maxLines = 1)
-            BasicTextField(value, onChange, singleLine = true, textStyle = TextStyle(fontFamily = GeistMono, fontSize = 15.sp, color = InkBlack),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Orangs),
-                visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = KeyboardOptions(keyboardType = when { secret -> KeyboardType.Password; url -> KeyboardType.Uri; else -> KeyboardType.Text }, autoCorrect = false),
-                modifier = Modifier.fillMaxWidth().testTag("field_$tag"))
-        }
-        if (secret && value.isNotEmpty()) Text(if (shown) "Hide" else "Show", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText,
-            modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { shown = !shown }.padding(8.dp))
-        // Keys and addresses are long: one tap puts the clipboard in (trimmed), instead of typing them out.
-        if (secret || url) {
-            val clip = androidx.compose.ui.platform.LocalClipboardManager.current
-            Text("Paste", fontFamily = GeistMono, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = com.abhi.musicapp.ui.theme.OnAccent,
-                modifier = Modifier.padding(start = 2.dp).clip(RoundedCornerShape(6.dp)).background(Orangs)
-                    .clickable { clip.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(onChange) }
-                    .padding(horizontal = 10.dp, vertical = 6.dp).testTag("paste_$tag"))
-        }
-    }
+    com.abhi.musicapp.ui.components.InputBox(
+        value, onChange, hint,
+        fieldModifier = Modifier.testTag("field_$tag"),
+        visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = when { secret -> KeyboardType.Password; url -> KeyboardType.Uri; else -> KeyboardType.Text }, autoCorrect = false),
+        trailing = if (!secret || value.isEmpty()) null else ({
+            Text(if (shown) "Hide" else "Show", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText,
+                modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { shown = !shown }.padding(8.dp))
+        }),
+    )
 }
 
 @Composable
