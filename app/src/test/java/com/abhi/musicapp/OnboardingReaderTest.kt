@@ -24,7 +24,9 @@ class OnboardingReaderTest {
         rule.onNodeWithText("API Name").assertExists()
         rule.onNodeWithText("API Key").assertExists()
         rule.onNodeWithText("Create Google Gemini API key").assertExists() // opens aistudio.google.com/apikey
-        rule.onNodeWithText("Skip & Get Started").assertExists()
+        // Skip is the secondary action, Get started the primary, side by side.
+        rule.onNodeWithText("Skip").assertExists()
+        rule.onNodeWithText("Get started").assertExists()
         rule.onNodeWithText("Reader (unavailable)").assertDoesNotExist()
     }
 

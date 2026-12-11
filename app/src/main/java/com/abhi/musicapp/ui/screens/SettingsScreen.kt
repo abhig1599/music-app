@@ -206,21 +206,25 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                 visibleFolders.forEach { (n, path) ->
                     val shown = fixture || path !in hiddenSet
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("visibility:$path")
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("visibility:$path")
                             .semantics { stateDescription = if (shown) "Shown" else "Hidden" }
                             .then(if (fixture) Modifier else Modifier.clickable { vstore.setHidden(path, shown); hiddenSet = vstore.hidden(); if (shown) com.abhi.musicapp.playback.PlayerManager.pruneUpcomingHidden(hiddenSet) }),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Compact check: 16dp, orange when the folder is shown, a thin outline when hidden.
-                        val boxShape = RoundedCornerShape(4.dp)
+                        // Check: 24dp, readable at a glance and an easy target; orange with a dark tick when shown,
+                        // a 1.5dp outline when hidden. The tick pops in with a short scale so the change is felt.
+                        val boxShape = RoundedCornerShape(6.dp)
                         val on = shown && !fixture
-                        Box(Modifier.size(16.dp).clip(boxShape)
+                        val pop by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f,
+                            androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 700f), label = "tick")
+                        Box(Modifier.size(24.dp).clip(boxShape)
                             .background(if (on) Orangs else androidx.compose.ui.graphics.Color.Transparent)
-                            .border(1.dp, if (on) Orangs else GrayText, boxShape),
+                            .border(1.5.dp, if (on) Orangs else GrayText, boxShape),
                             contentAlignment = Alignment.Center) {
-                            if (on) Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_tick), null, tint = com.abhi.musicapp.ui.theme.PureWhite, modifier = Modifier.size(11.dp))
+                            if (pop > 0.01f) Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_tick), null,
+                                tint = com.abhi.musicapp.ui.theme.OnAccent, modifier = Modifier.size(17.dp).graphicsLayer { scaleX = pop; scaleY = pop })
                         }
-                        Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(n, fontFamily = mono, fontSize = 13.sp, color = if (shown) InkBlack else GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(path, fontFamily = mono, fontSize = 10.sp, color = GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+: no system icon splash, so the app's own animated splash is the only one shown. -->
+    <style name="Theme.MusicApp" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink_bg</item>
+        <item name="android:statusBarColor">@color/ink_bg</item>
+        <item name="android:navigationBarColor">@color/ink_bg</item>
+        <item name="android:windowSplashScreenBackground">@color/ink_bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
+    </style>
+</resources>

@@ -122,6 +122,10 @@ fun HomeScreen(
         onDispose { owner?.lifecycle?.removeObserver(obs) }
     }
     val audioGranted = remember(reload) { LibraryRepository.hasAudioPermission(context) }
+    // Playlists already on the phone (media library and .m3u files) are imported in the background on each visit.
+    if (!designFixture0(fixture, songsFixture)) LaunchedEffect(audioGranted) {
+        if (audioGranted && com.abhi.musicapp.library.PlaylistImport.run(context) > 0) reload++
+    }
     var scanning by remember { mutableStateOf(false) }
     var scanNotice by remember { mutableStateOf<String?>(null) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -369,7 +373,7 @@ fun HomeScreen(
                 item {
                 Text(
                     when (chip) {
-                        2 -> "No playlists yet. Use Add to playlist in the player menu."
+                        2 -> "No playlists yet. Playlists from your phone are imported automatically; you can also use Add to playlist in the player menu, or download a playlist."
                         else -> if (!audioGranted) "Music permission is off, so your songs can't be read. Tap here to open system settings."
                             else if (chip == 1) "No folders found on this device." else "No songs found on this device."
                     },
@@ -392,6 +396,7 @@ fun HomeScreen(
                             }
                         },
                         active = chip == 0 && playerState.hasTrack && playerState.isPlaying && (playerState.title == title || (designFixture && i == 0)),
+                        leadingIcon = if (designFixture) null else when (chip) { 1 -> com.abhi.musicapp.R.drawable.hi_folder; 2 -> com.abhi.musicapp.R.drawable.hi_playlist; else -> null },
                         onClick = {
                             when (chip) {
                                 1 -> onOpenFolders(title)
@@ -560,3 +565,6 @@ fun SortSheetContent(onDone: () -> Unit) {
         }
     }
 }
+
+/** True for the Figma design fixture render (no real data, no background work). */
+private fun designFixture0(fixture: Any?, songsFixture: Any?) = fixture != null || songsFixture != null

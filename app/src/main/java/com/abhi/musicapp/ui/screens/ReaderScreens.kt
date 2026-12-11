@@ -180,10 +180,7 @@ internal fun ReaderFormFields(form: ReaderFormState) {
 
 @Composable
 internal fun MiniSwitch(on: Boolean, onToggle: () -> Unit) {
-    Box(Modifier.size(width = 44.dp, height = 24.dp).clip(CircleShape).background(if (on) Orangs else Panel).clickable(onClick = onToggle).padding(3.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart) {
-        Box(Modifier.size(18.dp).clip(CircleShape).background(PureWhite))
-    }
+    com.abhi.musicapp.ui.components.CubeSwitch(on = on, onToggle = onToggle)
 }
 
 @Composable
@@ -192,6 +189,8 @@ internal fun WideAction(label: String, primary: Boolean, enabled: Boolean = true
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp))
             // Disabled primary is plain grey, never a dimmed orange (that reads as a muddy brown on Ink).
             .background(if (primary && enabled) Orangs else if (primary) Panel else Raised)
+            // Secondary carries a hairline so it still reads as a button on a raised or sheet ground.
+            .then(if (!primary) Modifier.border(1.dp, com.abhi.musicapp.ui.theme.Palette.hairline, RoundedCornerShape(10.dp)) else Modifier)
             .clickable(enabled = enabled && !busy, onClick = onClick).testTag("action_$tag"),
         contentAlignment = Alignment.Center,
     ) {
@@ -208,23 +207,32 @@ internal fun WideAction(label: String, primary: Boolean, enabled: Boolean = true
 internal fun ReaderOnboardingStep(onDone: () -> Unit) {
     val form = remember { ReaderFormState(ReaderKind.GEMINI) }
     val save = rememberReaderSaver(form) { onDone() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        Text("Enable Reader", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = InkBlack)
-        Spacer(Modifier.height(12.dp))
-        Text("Enter your Google Gemini API key to turn on “Read Now”: the app reads your PDFs, Word, Google Docs and text files aloud as a track.\nYou can create a key for free in Google AI Studio; Google sets the limits.",
-            fontFamily = GeistMono, fontSize = 12.sp, color = InkBlack, lineHeight = 16.sp)
-        Spacer(Modifier.height(4.dp))
-        GeminiKeyLink()
-        Spacer(Modifier.height(10.dp))
-        ReaderFormFields(form)
-        Spacer(Modifier.height(20.dp))
-        WideAction("Skip & Get Started", primary = false) { onDone() }
-        Spacer(Modifier.height(10.dp))
-        WideAction(if (form.key.isBlank()) "Get Started" else "Check key & Get Started", primary = true, enabled = form.key.isNotBlank(), busy = form.checking) { save() }
-        Spacer(Modifier.height(10.dp))
-        Text("Your key stays on this phone (encrypted) and is only sent to Google when you use Read Now.",
-            fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(16.dp))
+    Column(Modifier.fillMaxSize()) {
+        // Content scrolls; the two actions stay pinned at the bottom, within thumb reach, whatever the keyboard does.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Text("Enable Reader", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = InkBlack)
+            Spacer(Modifier.height(10.dp))
+            Text("Read Doc turns PDFs, Word, Google Docs and text files into a track you can listen to. It already works with your phone's own voice.",
+                fontFamily = GeistMono, fontSize = 12.sp, color = InkBlack, lineHeight = 16.sp)
+            Spacer(Modifier.height(8.dp))
+            Text("Optional: add a free Google Gemini key for a more natural voice and scanned PDFs.",
+                fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, lineHeight = 16.sp)
+            Spacer(Modifier.height(4.dp))
+            GeminiKeyLink()
+            Spacer(Modifier.height(10.dp))
+            ReaderFormFields(form)
+            Spacer(Modifier.height(10.dp))
+            Text("Your key stays on this phone, encrypted, and is only sent to Google when you use Read Now.",
+                fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, lineHeight = 14.sp)
+            Spacer(Modifier.height(12.dp))
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Secondary: leave without a key. Primary: continue, checking and saving the key first when one was typed.
+            Box(Modifier.weight(1f)) { WideAction("Skip", primary = false, tag = "Skip & Get Started") { onDone() } }
+            Box(Modifier.weight(1.6f)) {
+                WideAction("Get started", primary = true, busy = form.checking, tag = "Get Started") { if (form.key.isBlank()) onDone() else save() }
+            }
+        }
     }
 }
 

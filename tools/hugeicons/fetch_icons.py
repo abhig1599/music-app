@@ -31,6 +31,8 @@ ICONS = {
     "settings": "settings-01",
     "download": "download-04",
     "folder_sync": "folder-sync",
+    "folder": "folder-01",
+    "playlist": "playlist-01",
     "read_doc": "ai-voice",
     "spotify": "spotify",
     "youtube": "youtube",

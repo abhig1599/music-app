@@ -3,6 +3,8 @@ package com.abhi.musicapp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.abhi.musicapp.ui.AppNav
@@ -29,10 +31,25 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             com.abhi.musicapp.playback.SleepTimer.exitRequests.collect { if (it != seen) finishAndRemoveTask() }
         }
+        // The animated splash plays on a fresh launch only (not on rotation or when the app is restored).
+        val firstLaunch = savedInstanceState == null
         setContent {
             MusicAppTheme {
                 SystemBars()
-                com.abhi.musicapp.ui.FitDesignWidth { AppNav() }
+                com.abhi.musicapp.ui.FitDesignWidth {
+                    var splash by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(firstLaunch) }
+                    com.abhi.musicapp.ui.screens.SplashGate.showing.value = splash
+                    // On a fresh launch the app is composed during the splash's held pose, not under the moving part.
+                    var appReady by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(!firstLaunch) }
+                    androidx.compose.foundation.layout.Box {
+                        if (appReady) AppNav()
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = splash,
+                            enter = androidx.compose.animation.EnterTransition.None,
+                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(240)),
+                        ) { com.abhi.musicapp.ui.screens.SplashScreen(onMeet = { appReady = true }, onDone = { appReady = true; splash = false }) }
+                    }
+                }
             }
         }
     }

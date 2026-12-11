@@ -122,6 +122,8 @@ fun SongRow(
     active: Boolean = false,
     /** Long-press: the song's actions (play next, add to queue, playlist, share). Null = no long-press. */
     onLongClick: (() -> Unit)? = null,
+    /** A fixed mark instead of the music blob: folders show a folder, playlists a playlist, so the two never look alike. */
+    leadingIcon: Int? = null,
 ) {
     Row(
         modifier = Modifier
@@ -142,7 +144,8 @@ fun SongRow(
             contentAlignment = Alignment.Center,
         ) {
             // No cover: one of his Figma music marks, muted, orange only for the row that is playing.
-            Icon(androidx.compose.ui.res.painterResource(musicBlob(title)), contentDescription = null, tint = if (active) Orangs else GrayText, modifier = Modifier.size(34.dp))
+            if (leadingIcon != null) Icon(androidx.compose.ui.res.painterResource(leadingIcon), contentDescription = null, tint = if (active) Orangs else GrayText, modifier = Modifier.size(24.dp))
+            else Icon(androidx.compose.ui.res.painterResource(musicBlob(title)), contentDescription = null, tint = if (active) Orangs else GrayText, modifier = Modifier.size(34.dp))
         }
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {

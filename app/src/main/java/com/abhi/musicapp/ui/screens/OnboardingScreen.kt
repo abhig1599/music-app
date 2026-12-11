@@ -44,6 +44,10 @@ import com.abhi.musicapp.ui.theme.Orangs
 import com.abhi.musicapp.ui.theme.PureWhite
 import com.abhi.musicapp.ui.theme.SurfaceSoft
 
+import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+
 private val Mono = com.abhi.musicapp.ui.theme.GeistMono
 
 /**
@@ -64,39 +68,53 @@ private val Mono = com.abhi.musicapp.ui.theme.GeistMono
 fun OnboardingScreen(onDone: () -> Unit, initialStep: Int = 1, figmaFixture: Boolean = false) {
     var step by remember { mutableIntStateOf(initialStep) }
     val sheetTop = if (step == 3) 252.dp else 339.dp
-
-    Column(modifier = Modifier.fillMaxSize().background(Bg)) {
-        Spacer(Modifier.height(sheetTop))
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(SurfaceSoft)
-                .padding(horizontal = 22.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(21.dp))
-            Box(Modifier.size(width = 40.dp, height = 4.dp).clip(CircleShape).background(GrayLight))
-            Spacer(Modifier.height(if (step == 3) 29.dp else 30.dp))
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when (step) {
-                    1 -> LanguageStep()
-                    2 -> PermissionsStep()
-                    else -> if (figmaFixture) ReaderStep(onSkip = onDone, figmaFixture = true) else ReaderOnboardingStep(onDone)
+    // The steps sit on top of the splash: its hands and card stay as the backdrop, the card rising to sit above the
+    // sheet. On a first launch the sheet waits for the splash to lift, then slides up while the card moves.
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(com.abhi.musicapp.ui.theme.Palette.bg)) {
+        val h = maxHeight
+        val entered = remember { androidx.compose.animation.core.Animatable(if (figmaFixture) 1f else 0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            androidx.compose.runtime.snapshotFlow { com.abhi.musicapp.ui.screens.SplashGate.showing.value }.first { !it }
+            entered.animateTo(1f, androidx.compose.animation.core.tween(560, easing = com.abhi.musicapp.ui.screens.SplashSpec.Settle))
+        }
+        // Card centre: between the top copy (ends ~91dp) and the sheet top.
+        val restY = (91.dp + sheetTop) / 2
+        val cardY by androidx.compose.animation.core.animateDpAsState(
+            androidx.compose.ui.unit.lerp(splashCardY(h), restY, entered.value), androidx.compose.animation.core.spring(stiffness = 300f), label = "cardY")
+        SplashFrame(travel = 1f, spinDeg = 0f, cardCenterY = cardY, showTagline = entered.value < 0.5f)
+        Column(Modifier.fillMaxSize().offset { androidx.compose.ui.unit.IntOffset(0, ((1f - entered.value) * h.toPx()).toInt()) }) {
+            Spacer(Modifier.height(sheetTop))
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(SurfaceSoft)
+                    .padding(horizontal = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Spacer(Modifier.height(21.dp))
+                Box(Modifier.size(width = 40.dp, height = 4.dp).clip(CircleShape).background(GrayLight))
+                Spacer(Modifier.height(if (step == 3) 29.dp else 30.dp))
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    when (step) {
+                        1 -> LanguageStep()
+                        2 -> PermissionsStep()
+                        else -> if (figmaFixture) ReaderStep(onSkip = onDone, figmaFixture = true) else ReaderOnboardingStep(onDone)
+                    }
                 }
-            }
-            if (step < 3) {
-                OrangeButton("Next") { step += 1 }
-                Spacer(Modifier.height(25.dp))
-            } else if (figmaFixture) {
-                OrangeButton("Get Started", onClick = onDone)
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "By tapping \"Get Started\" you continue into the app. Terms and privacy documents are not published yet.",
-                    fontFamily = Mono, fontSize = 11.sp, color = GrayText,
-                    textAlign = TextAlign.Center, lineHeight = 12.sp,
-                )
-                Spacer(Modifier.height(24.dp))
+                if (step < 3) {
+                    OrangeButton("Next") { step += 1 }
+                    Spacer(Modifier.height(25.dp))
+                } else if (figmaFixture) {
+                    OrangeButton("Get Started", onClick = onDone)
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "By tapping \"Get Started\" you continue into the app. Terms and privacy documents are not published yet.",
+                        fontFamily = Mono, fontSize = 11.sp, color = GrayText,
+                        textAlign = TextAlign.Center, lineHeight = 12.sp,
+                    )
+                    Spacer(Modifier.height(24.dp))
+                }
             }
         }
     }
@@ -150,63 +168,57 @@ private fun LanguageStep() {
 
 @Composable
 private fun PermissionsStep() {
-    var audioGranted by remember { mutableStateOf(false) }
-    var notifGranted by remember { mutableStateOf(false) }
-
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val audioPermission = if (Build.VERSION.SDK_INT >= 33)
         Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE
-    val audioLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> audioGranted = granted }
-    val notifLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> notifGranted = granted }
+    fun has(p: String) = androidx.core.content.ContextCompat.checkSelfPermission(ctx, p) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    // Start from the real state, so a permission granted earlier already shows as on.
+    var audioGranted by remember { mutableStateOf(has(audioPermission)) }
+    var notifGranted by remember { mutableStateOf(Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS)) }
+    val audioLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> audioGranted = granted }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> notifGranted = granted }
 
     Column {
         SheetTitle("Permissions")
-        Spacer(Modifier.height(20.dp))
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, GrayLight, RoundedCornerShape(12.dp))
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-        ) {
-            PermissionRow(
-                "Music and audio", "Find music already on your phone. Files can also be picked manually.",
-                audioGranted,
-            ) { audioLauncher.launch(audioPermission) }
-            Spacer(Modifier.height(14.dp))
-            PermissionRow(
-                "Notifications", "Download progress and library updates. Optional.",
-                notifGranted,
-            ) {
-                if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                else notifGranted = true
+        Spacer(Modifier.height(6.dp))
+        Text("Turn on what you want. You can change these later in Settings.", fontFamily = Mono, fontSize = 12.sp, color = GrayText, lineHeight = 16.sp)
+        Spacer(Modifier.height(18.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PermissionRow("Music and audio", "Find the songs already on your phone.", "Needed", audioGranted) {
+                if (!audioGranted) audioLauncher.launch(audioPermission) else LibraryOpenSettings(ctx)
+            }
+            PermissionRow("Notifications", "Playback controls and download progress.", "Optional", notifGranted) {
+                if (notifGranted) LibraryOpenSettings(ctx)
+                else if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
         }
     }
 }
 
+private fun LibraryOpenSettings(ctx: android.content.Context) = com.abhi.musicapp.library.LibraryRepository.openAppSettings(ctx)
+
+/** One permission as its own card: name with a small Needed/Optional tag, one line of why, and the cube toggle. */
 @Composable
-private fun PermissionRow(title: String, detail: String, on: Boolean, onToggle: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = Mono, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = InkBlack)
-            Text(detail, fontFamily = Mono, fontSize = 11.sp, color = GrayText, lineHeight = 13.sp)
+private fun PermissionRow(title: String, detail: String, tag: String, on: Boolean, onToggle: () -> Unit) {
+    val p = com.abhi.musicapp.ui.theme.Palette
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(p.raised).border(1.dp, if (on) Orangs.copy(alpha = 0.45f) else p.hairline, shape)
+            .clickable(onClick = onToggle).padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = InkBlack)
+                Spacer(Modifier.size(8.dp))
+                Text(tag.uppercase(), fontFamily = Mono, fontSize = 9.sp, fontWeight = FontWeight.Medium,
+                    color = if (tag == "Needed") Orangs else GrayText,
+                    modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(if (tag == "Needed") Orangs.copy(alpha = 0.12f) else p.panel).padding(horizontal = 5.dp, vertical = 2.dp))
+            }
+            Text(detail, fontFamily = Mono, fontSize = 11.sp, color = GrayText, lineHeight = 14.sp)
         }
-        Spacer(Modifier.size(8.dp))
-        Box(
-            modifier = Modifier
-                .size(width = 44.dp, height = 22.dp)
-                .clip(CircleShape)
-                .background(if (on) com.abhi.musicapp.ui.theme.Orangs else com.abhi.musicapp.ui.theme.Panel)
-                .clickable(enabled = !on, onClick = onToggle)
-                .padding(3.dp),
-            contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-        ) {
-            Box(Modifier.size(16.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Palette.raised))
-        }
+        Spacer(Modifier.size(12.dp))
+        com.abhi.musicapp.ui.components.CubeSwitch(on = on, onToggle = onToggle)
     }
 }
 

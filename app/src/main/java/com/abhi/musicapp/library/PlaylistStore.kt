@@ -51,6 +51,15 @@ class PlaylistStore(private val file: File) {
         return true
     }
 
+    /** Adds several songs at once, keeping order and skipping ones already in it. */
+    fun addSongs(name: String, songIds: List<Long>): Boolean {
+        val cur = load()
+        val p = cur.firstOrNull { it.name == name } ?: return false
+        val add = songIds.filter { it !in p.songIds }.distinct()
+        if (add.isNotEmpty()) save(cur.map { if (it.name == name) it.copy(songIds = it.songIds + add) else it })
+        return true
+    }
+
     /** Re-orders a playlist. [ids] is the new order of the songs shown; ids not listed (songs missing from the phone) are kept, after them. Never changes membership otherwise. */
     fun setOrder(name: String, ids: List<Long>) {
         save(load().map { p ->

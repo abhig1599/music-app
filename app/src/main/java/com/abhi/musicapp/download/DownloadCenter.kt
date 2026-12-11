@@ -20,6 +20,8 @@ import java.io.File
 data class DownloadJob(
     val trackId: String, val url: String, val title: String, val artist: String, val playlist: String,
     val status: Status = Status.PENDING, val progress: Float = 0f, val error: String? = null, val mediaId: Long = -1L,
+    /** True when it came from a playlist link: the songs are also grouped as an app playlist. */
+    val asPlaylist: Boolean = true,
 ) {
     enum class Status { PENDING, DOWNLOADING, DONE, FAILED }
 }
@@ -50,14 +52,14 @@ object DownloadCenter {
             (0 until a.length()).map { i -> val o = a.getJSONObject(i)
                 DownloadJob(o.getString("id"), o.getString("url"), o.getString("t"), o.optString("a"), o.optString("p"),
                     DownloadJob.Status.valueOf(o.getString("s")).let { if (it == DownloadJob.Status.DOWNLOADING) DownloadJob.Status.PENDING else it },
-                    if (o.getString("s") == "DONE") 1f else 0f, o.optString("e").ifBlank { null }, o.optLong("m", -1L))
+                    if (o.getString("s") == "DONE") 1f else 0f, o.optString("e").ifBlank { null }, o.optLong("m", -1L), o.optBoolean("ap", true))
             }
         }.getOrDefault(emptyList())
     }
 
     private fun save(ctx: Context) {
         val a = JSONArray()
-        _jobs.value.forEach { j -> a.put(JSONObject().put("id", j.trackId).put("url", j.url).put("t", j.title).put("a", j.artist).put("p", j.playlist)
+        _jobs.value.forEach { j -> a.put(JSONObject().put("id", j.trackId).put("url", j.url).put("t", j.title).put("a", j.artist).put("p", j.playlist).put("ap", j.asPlaylist)
             .put("s", j.status.name).put("e", j.error ?: "").put("m", j.mediaId)) }
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("jobs", a.toString()).putBoolean("paused", _paused.value).apply()
     }
@@ -68,7 +70,7 @@ object DownloadCenter {
         val have = _jobs.value.associateBy { it.trackId }
         val add = tracks.filter { have[it.id]?.status.let { s -> s == null || s == DownloadJob.Status.FAILED } }
         _jobs.value = _jobs.value.filterNot { j -> add.any { it.id == j.trackId } } +
-            add.map { DownloadJob(it.id, it.url, it.title, it.artist, playlist) }
+            add.map { DownloadJob(it.id, it.url, it.title, it.artist, playlist, asPlaylist = tracks.size > 1) }
         _paused.value = false
         save(ctx); DownloadService.start(ctx)
     }
@@ -136,18 +138,17 @@ object DownloadCenter {
     private suspend fun DownloadEngine.download(ctx: Context, j: DownloadJob, dir: File, wantLyrics: Boolean, p: (Float) -> Unit) =
         download(ctx, RemoteTrack(j.trackId, j.title, j.artist, 0, j.url), dir, wantLyrics, p)
 
-    /** Move the downloaded file into Music/just music/<playlist>, add it to the app playlist, keep its lyrics. Returns the media id. */
+    /** Move the downloaded file into Music/just music/Downloads, add it to the app playlist when it came from one, keep its lyrics. Returns the media id. */
     private fun saveToLibrary(ctx: Context, job: DownloadJob, files: DownloadedFiles): Long {
         val ext = files.audio.extension.lowercase()
         val mime = when (ext) { "m4a", "mp4", "aac" -> "audio/mp4"; "webm" -> "audio/webm"; "opus", "ogg" -> "audio/ogg"; "mp3" -> "audio/mpeg"; else -> "audio/*" }
-        val folder = job.playlist.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().ifBlank { "YouTube" }.take(60)
         val name = (job.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(90).ifBlank { job.trackId }) + "." + ext
         val id: Long
         if (Build.VERSION.SDK_INT >= 29) {
             val values = ContentValues().apply {
                 put(MediaStore.Audio.Media.DISPLAY_NAME, name); put(MediaStore.Audio.Media.TITLE, job.title)
                 put(MediaStore.Audio.Media.ARTIST, job.artist.ifBlank { null }); put(MediaStore.Audio.Media.ALBUM, job.playlist)
-                put(MediaStore.Audio.Media.MIME_TYPE, mime); put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/just music/$folder")
+                put(MediaStore.Audio.Media.MIME_TYPE, mime); put(MediaStore.Audio.Media.RELATIVE_PATH, "Music/just music/Downloads")
                 put(MediaStore.Audio.Media.IS_MUSIC, 1); put(MediaStore.Audio.Media.IS_PENDING, 1)
             }
             val uri = ctx.contentResolver.insert(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, values) ?: throw DownloadException("The song could not be saved to Music.")
@@ -156,7 +157,7 @@ object DownloadCenter {
             id = uri.lastPathSegment?.toLongOrNull() ?: -1L
         } else {
             @Suppress("DEPRECATION")
-            val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC), "just music/$folder").apply { mkdirs() }
+            val dir = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC), "just music/Downloads").apply { mkdirs() }
             val f = File(dir, name); files.audio.copyTo(f, overwrite = true)
             android.media.MediaScannerConnection.scanFile(ctx, arrayOf(f.absolutePath), arrayOf(mime), null)
             id = -1L
@@ -164,9 +165,12 @@ object DownloadCenter {
         files.audio.delete()
         if (id >= 0) {
             files.lyricsLrc?.let { DownloadedLyrics.save(ctx, id, it) }
-            val store = com.abhi.musicapp.library.PlaylistStore(ctx)
-            if (store.load().none { it.name == job.playlist }) store.create(job.playlist)
-            store.addSong(job.playlist, id)
+            // Every download lands in the Downloads folder; a playlist download is also kept together as a playlist.
+            if (job.asPlaylist) {
+                val store = com.abhi.musicapp.library.PlaylistStore(ctx)
+                if (store.load().none { it.name == job.playlist }) store.create(job.playlist)
+                store.addSong(job.playlist, id)
+            }
         }
         return id
     }
