@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Group play streams the host's song between phones on the same Wi-Fi or hotspot over plain HTTP (local addresses
+  have no certificates). Everything the app fetches from the internet uses HTTPS URLs; this does not change those.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -122,7 +122,7 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                         val on = mode == m
                         Row(
                             Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                                .background(if (on) com.abhi.musicapp.ui.theme.Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                                .background(if (on) com.abhi.musicapp.ui.theme.SelectedFill else androidx.compose.ui.graphics.Color.Transparent)
                                 .clickable { com.abhi.musicapp.ui.theme.ThemeState.setMode(tctx, m) }
                                 .semantics { selected = on }
                                 .testTag("theme_$label")
@@ -131,9 +131,9 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(androidx.compose.ui.res.painterResource(iconRes),
-                                contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack, modifier = Modifier.size(15.dp))
+                                contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnSelected else InkBlack, modifier = Modifier.size(15.dp))
                             // With large text the buttons go icon-only so "Theme" never gets cut off.
-                            if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.1f) Text(label, fontFamily = mono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack)
+                            if (androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.1f) Text(label, fontFamily = mono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnSelected else InkBlack)
                         }
                     }
                 }
@@ -256,7 +256,7 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                 listOf("Off", "Crossfade", "AutoMix").forEachIndexed { i, label ->
                     val on = style == i
                     Box(Modifier.weight(1f).height(36.dp).clip(RoundedCornerShape(8.dp))
-                        .background(if (on) Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(if (on) com.abhi.musicapp.ui.theme.SelectedFill else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable {
                             style = i
                             if (!fixture) {
@@ -265,7 +265,7 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                             }
                         }.testTag("transition_$label"), contentAlignment = Alignment.Center) {
                         Text(label, fontFamily = mono, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                            color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack)
+                            color = if (on) com.abhi.musicapp.ui.theme.OnSelected else InkBlack)
                     }
                 }
             }
@@ -290,6 +290,10 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
             }
             Spacer(Modifier.height(10.dp))
         }
+        Spacer(Modifier.height(6.dp))
+        NavCard("Group play") { onRowClick("Group play") }
+        Spacer(Modifier.height(6.dp))
+        NavCard("Downloads") { onRowClick("Downloads") }
         Spacer(Modifier.height(6.dp))
         NavCard("Read Now") { onRowClick("Read Now") }
         Spacer(Modifier.height(6.dp))

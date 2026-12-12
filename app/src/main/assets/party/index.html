@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#262624">
+<title>Just Music · Party</title>
+<style>
+  /* Just Music's Ink palette: ink-black ground, charcoal panels, warm off-white type, orange only for the one action. */
+  :root { --bg:#262624; --panel:#30302E; --raised:#3A3A37; --ink:#FAF9F5; --muted:#A3A29C; --hair:#4A4945; --accent:#FF6603; --on-accent:#1E1E1E; }
+  @media (prefers-color-scheme: light) { :root { --bg:#FAF9F5; --panel:#F0EEE6; --raised:#FFFFFF; --ink:#141413; --muted:#73726C; --hair:#E3E1D8; } }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; background:var(--bg); color:var(--ink); font: 16px/1.45 -apple-system, "Segoe UI", Roboto, system-ui, sans-serif; }
+  main { max-width: 440px; margin: 0 auto; padding: 48px 20px 40px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 22px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, "Roboto Mono", monospace; }
+  .card { background: var(--raised); border: 1px solid var(--hair); border-radius: 16px; padding: 16px; }
+  .primary, .secondary { width: 100%; height: 52px; border-radius: 12px; font: 500 16px ui-monospace, Menlo, monospace; cursor: pointer; }
+  .primary { background: var(--accent); color: var(--on-accent); border: 0; }
+  .secondary { background: var(--raised); color: var(--ink); border: 1px solid var(--hair); margin-top: 14px; }
+  .room { font-size: 12px; color: var(--muted); }
+  .title { font-size: 20px; font-weight: 500; margin: 8px 0 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .artist { font-size: 13px; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--accent); }
+  hr { border: 0; border-top: 1px solid var(--hair); margin: 14px 0 10px; }
+  details summary { list-style: none; display: flex; justify-content: space-between; cursor: pointer; padding: 6px 0; font-size: 14px; }
+  details summary::-webkit-details-marker { display: none; }
+  .hint { font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+  input[type=range] { width: 100%; accent-color: var(--ink); }
+  .row { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .note { font-size: 11px; color: var(--muted); margin-top: 20px; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Join the party</h1>
+  <p class="sub">Listen in sync with everyone, right here in your browser. Use your own buds, speaker or headphones.</p>
+
+  <section id="start">
+    <button class="primary" id="join">Join the party</button>
+    <p class="note mono">Keep this page open while you listen. Your phone needs to be on the same Wi-Fi as the host.</p>
+  </section>
+
+  <section id="party" class="hidden">
+    <div class="card">
+      <div class="room mono" id="room">Just Music party</div>
+      <div class="title" id="title">Connecting…</div>
+      <div class="artist" id="artist"></div>
+      <div class="status"><span class="dot" id="dot"></span><span class="mono" id="status">Syncing…</span></div>
+      <hr>
+      <details id="tune">
+        <summary><span>Fine-tune sync</span><span class="mono" id="delayLabel" style="color:var(--muted);font-size:12px">Off</span></summary>
+        <p class="hint">If this phone sounds a little early or late next to the others, slide until the beats line up.</p>
+        <input type="range" id="delay" min="-300" max="300" step="10" value="0">
+        <div class="row mono"><span>Earlier</span><span>Later</span></div>
+      </details>
+    </div>
+    <button class="secondary" id="leave">Leave party</button>
+  </section>
+</main>
+
+<audio id="a0" preload="auto"></audio>
+<audio id="a1" preload="auto"></audio>
+
+<script>
+"use strict";
+// Same sync as the Just Music app: clock offset from the fastest pings, the host's position extrapolated on its clock,
+// big gaps jumped (aimed ahead by how late this browser's jumps land), small gaps closed with a tiny speed change.
+const IN_SYNC = 10, JUMP = 150, WIDE = 60, MAX_NUDGE = 0.05, SMALL_NUDGE = 0.03, MAX_LEAD = 600;
+const $ = id => document.getElementById(id);
+let players = [$("a0"), $("a1")], cur = 0;            // cur: the element playing; the other preloads the next song
+let snap = null, offset = null, lastClock = 0, lead = 150, jumpedAt = 0, failures = 0, running = false;
+let delayMs = Number(localStorage.getItem("partyDelay") || 0);
+// How long this device takes to turn decoded audio into sound (speaker ~10-40 ms, Bluetooth 150-300 ms). The audio
+// element's time is the decoded position, so playback is aimed early by this much to be heard on time.
+let ac = null, outMs = 0;
+function readOutputLatency() {
+  if (!ac) return;
+  const l = (ac.outputLatency || 0) + (ac.baseLatency || 0);
+  if (l > 0 && l < 1) outMs = l * 1000;
+}
+const now = () => performance.now();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function ping() {
+  const sent = now();
+  const r = await fetch("/clock", { cache: "no-store" });
+  const host = Number(await r.text());
+  const got = now();
+  return { rtt: got - sent, offset: host - (sent + got) / 2 };
+}
+async function syncClock() {
+  const s = [];
+  for (let i = 0; i < 7; i++) { try { s.push(await ping()); } catch (e) {} }
+  if (!s.length) return;
+  s.sort((a, b) => a.rtt - b.rtt);
+  const best = s.slice(0, 3).map(x => x.offset).sort((a, b) => a - b);
+  offset = best[Math.floor(best.length / 2)]; lastClock = now();
+}
+function target() {
+  const hostNow = now() + offset;
+  const moved = snap.on ? (hostNow - snap.c) * snap.s : 0;
+  return Math.max(0, Math.min(snap.d || Infinity, snap.p + moved - delayMs + outMs));
+}
+const songUrl = id => "/song/" + id;
+const holds = (el, id) => el.dataset.id === String(id);
+
+async function listen() {               // one request always open: the host answers the moment anything changes
+  let v = -1;
+  while (running) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);
+      const r = await fetch(v < 0 ? "/now" : "/now?v=" + v, { cache: "no-store", signal: ctl.signal });
+      clearTimeout(t);
+      if (r.status === 200) { snap = await r.json(); v = snap.v; failures = 0; } else { await sleep(500); }
+    } catch (e) { failures++; await sleep(300); }
+  }
+}
+
+function tick() {
+  if (!running) return;
+  if (failures >= 6) { show("Party over", "", "The party ended, or this phone left the Wi-Fi.", false); players.forEach(p => p.pause()); return setTimeout(tick, 500); }
+  if (!snap || offset === null) return setTimeout(tick, 100);
+  if (now() - lastClock > 15000) syncClock();
+  let a = players[cur];
+  if (!holds(a, snap.id)) {                       // song changed: use the preloaded element if it has it
+    const other = players[1 - cur];
+    if (holds(other, snap.id)) { a.pause(); cur = 1 - cur; a = other; }
+    else { a.src = songUrl(snap.id); a.dataset.id = snap.id; }
+    a.currentTime = (target() + lead) / 1000; jumpedAt = now();
+  }
+  const pre = players[1 - cur];                   // keep the next song loading in the background
+  if (snap.nx > 0 && !holds(pre, snap.nx)) { pre.src = songUrl(snap.nx); pre.dataset.id = snap.nx; pre.load(); }
+  const t = target();
+  let label = "Syncing…", inSync = false;
+  if (!snap.on) { a.pause(); label = "Paused by the host"; if (Math.abs(a.currentTime * 1000 - t) > JUMP) a.currentTime = t / 1000; }
+  else if (a.readyState >= 3) {
+    const err = a.currentTime * 1000 - t;
+    if (jumpedAt && !a.paused && now() - jumpedAt > 400) { lead = Math.max(0, Math.min(MAX_LEAD, lead - err * 0.7)); jumpedAt = 0; }
+    if (Math.abs(err) >= JUMP) { a.currentTime = (t + lead) / 1000; jumpedAt = now(); a.playbackRate = snap.s; }
+    else if (Math.abs(err) <= IN_SYNC) { a.playbackRate = snap.s; inSync = true; }
+    else { const lim = Math.abs(err) >= WIDE ? MAX_NUDGE : SMALL_NUDGE; a.playbackRate = snap.s * (1 + Math.max(-lim, Math.min(lim, -err / 1500))); }
+    if (a.paused) a.play().catch(() => {});
+    label = inSync ? "In sync" : "Syncing · " + Math.round(Math.abs(err)) + " ms";
+  } else if (a.paused) { a.play().catch(() => {}); }
+  show(snap.t || "Waiting for the host to play", snap.a || "", label, inSync);
+  setTimeout(tick, 100);
+}
+function show(title, artist, status, on) {
+  $("title").textContent = title; $("artist").textContent = artist; $("status").textContent = status;
+  $("dot").className = "dot" + (on ? " on" : "");
+}
+function setDelay(v) {
+  delayMs = v; localStorage.setItem("partyDelay", v); $("delay").value = v;
+  $("delayLabel").textContent = v === 0 ? "Off" : (v > 0 ? "+" : "") + v + " ms";
+}
+$("delay").addEventListener("input", e => setDelay(Number(e.target.value)));
+// A 0-second silent clip: playing it inside the tap unlocks sound for each player (iPhones need this per player).
+const SILENT = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+$("join").addEventListener("click", async () => {
+  $("start").classList.add("hidden"); $("party").classList.remove("hidden");   // respond to the tap at once
+  setDelay(delayMs); if (delayMs) $("tune").open = true;
+  for (const p of players) {
+    p.src = SILENT; p.muted = true;
+    // Some browsers never settle play() on an unlock clip: wait at most 300 ms.
+    await Promise.race([p.play().catch(() => {}), sleep(300)]);
+    p.pause(); p.muted = false; p.removeAttribute("src"); p.dataset.id = "";
+  }
+  try { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); readOutputLatency(); setInterval(readOutputLatency, 5000); } catch (e) {}
+  running = true; await syncClock(); listen(); tick();
+});
+$("leave").addEventListener("click", () => {
+  running = false; players.forEach(p => { p.pause(); p.removeAttribute("src"); p.dataset.id = ""; p.load(); });
+  $("party").classList.add("hidden"); $("start").classList.remove("hidden");
+});
+document.title = "Just Music · Party";
+</script>
+</body>
+</html>

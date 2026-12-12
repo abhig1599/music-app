@@ -60,8 +60,8 @@ fun DownloadListFixture(onBack: () -> Unit = {}) {
         Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
             Row(Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(10.dp)).background(RowFill).horizontalScroll(androidx.compose.foundation.rememberScrollState()).padding(start = 5.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) { // Figma Group 5: 475x46, radius 10, White fill band (chip inset ~5 is measured from capture) // Figma row overflows the frame (more chips off-screen)
                 listOf(Triple("All", "20", true), Triple("Pending", "02", false), Triple("Downloaded", "06", false)).forEach { (t, n, sel) ->
-                    val c = if (sel) PureWhite else InkBlack
-                    Row(Modifier.clip(RoundedCornerShape(8.72.dp)).background(if (sel) Orangs else Bg2Fill).padding(6.97.dp),
+                    val c = if (sel) com.abhi.musicapp.ui.theme.OnSelected else InkBlack
+                    Row(Modifier.clip(RoundedCornerShape(8.72.dp)).background(if (sel) com.abhi.musicapp.ui.theme.SelectedFill else Bg2Fill).padding(6.97.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.62.dp), verticalAlignment = Alignment.Top) {
                         Text(t, fontFamily = GeistMono, fontSize = 18.sp, lineHeight = 23.sp, color = c, softWrap = false) // Figma: Geist Mono Regular 18
                         Text(n, fontSize = 13.21.sp, lineHeight = 15.sp, color = c, softWrap = false) // Figma: Inter Regular 12.21 (system sans stands in)

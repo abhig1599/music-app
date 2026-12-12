@@ -105,6 +105,15 @@ val SheetFill: Color @Composable get() = Palette.sheet
 val Hairline: Color @Composable get() = Palette.hairline
 val Contrast: Color @Composable get() = Palette.contrast
 val OnContrast: Color @Composable get() = Palette.onContrast
+
+/*
+ * Button hierarchy (golden-ratio balance: ~62% ground, ~38% neutral surfaces, orange only as the small accent):
+ * - Primary: one per screen, orange fill (Orangs + OnAccent). The action the screen exists for.
+ * - Selected: chips, tabs and segmented pickers use the inverse neutral below, never orange.
+ * - Secondary: Raised fill, 1dp Hairline border, InkBlack text.
+ */
+val SelectedFill: Color @Composable get() = Palette.ink
+val OnSelected: Color @Composable get() = Palette.bg
 val Scrim: Color @Composable get() = Palette.scrim
 
 internal val AccentDefault = Color(0xFFFF6603) // "Orangs" (Figma), the accent in both modes (user, 2026-12-11)

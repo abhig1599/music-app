@@ -77,10 +77,10 @@ fun EqualiserScreen(onBack: () -> Unit) {
         LazyRow(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
             items(info.presets.size) { i ->
                 Text(
-                    info.presets[i], color = if (preset == i) PureWhite else InkBlack, fontSize = 14.sp,
+                    info.presets[i], color = if (preset == i) com.abhi.musicapp.ui.theme.OnSelected else InkBlack, fontSize = 14.sp,
                     fontWeight = if (preset == i) FontWeight.Bold else FontWeight.Normal,
                     modifier = Modifier.padding(horizontal = 4.dp).clip(RoundedCornerShape(10.dp))
-                        .background(if (preset == i) Orangs else SurfaceSoft)
+                        .background(if (preset == i) com.abhi.musicapp.ui.theme.SelectedFill else SurfaceSoft)
                         .clickable {
                             com.abhi.musicapp.playback.EqEngine.usePreset(ctx, i); preset = i
                             levels.forEachIndexed { b, st -> st.intValue = com.abhi.musicapp.playback.EqEngine.level(ctx, b) }

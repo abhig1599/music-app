@@ -168,7 +168,7 @@ internal fun releaseLanding(at: Float, samples: List<Pair<Long, Float>>): Float 
 }
 
 @Composable
-fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOverlay: Int = 0, sourceLabel: String? = null, progressInFixture: Boolean = false, sleepPreview: com.abhi.musicapp.playback.SleepState? = null, fixtureLevels: FloatArray? = null, fixtureFlipped: Boolean? = null, fixtureRotation: Float? = null, fixtureBeat: Float? = null, onOpenEqualiser: () -> Unit = {}, fixtureMuted: Boolean? = null, fixturePrefSpeaker: Boolean? = null) {
+fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOverlay: Int = 0, sourceLabel: String? = null, progressInFixture: Boolean = false, sleepPreview: com.abhi.musicapp.playback.SleepState? = null, fixtureLevels: FloatArray? = null, fixtureFlipped: Boolean? = null, fixtureRotation: Float? = null, fixtureBeat: Float? = null, onOpenEqualiser: () -> Unit = {}, onOpenGroupPlay: () -> Unit = {}, fixtureMuted: Boolean? = null, fixturePrefSpeaker: Boolean? = null) {
     // 0 none, 1 three-dots menu, 2 focus-mode popup, 3 output-device popup (Figma 'Song Page - menu', 'Song focus mode', 'Song Focus connected device').
     var overlay by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(initialOverlay) }
     var menuNote by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
@@ -292,6 +292,10 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
         val headerY by androidx.compose.animation.core.animateDpAsState(if (sleepOn) 96.dp else 46.dp,
             if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(com.abhi.musicapp.ui.MotionSpec.SHEET_IN_MS, easing = com.abhi.musicapp.ui.MotionSpec.EnterEasing), label = "headerY")
         val landscape = maxWidth > maxHeight
+        // The gesture below is set up once; it must read the song's current position and length, not the values from
+        // when it was set up (that made every drag start from the song's first second and jump back to the start).
+        val liveProgress by androidx.compose.runtime.rememberUpdatedState(rawProgress)
+        val liveDuration by androidx.compose.runtime.rememberUpdatedState(state.durationMs)
         val seekMod: Modifier = Modifier            .pointerInput(fixture == null && state.durationMs > 0) {
                 if (fixture != null || state.durationMs <= 0) return@pointerInput
                 // DJ-style scrub: drag around the dial; time and ticks follow the finger, the seek is applied on release.
@@ -301,14 +305,14 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                     onDragStart = { o ->
                         ringDrag = kotlin.math.hypot((o.x - size.width / 2f).toDouble(), (o.y - size.height / 2f).toDouble()) > size.width * RING_DRAG_MIN_FRACTION
                         if (ringDrag) {
-                            scrub = seekHold ?: rawProgress; lastAng = ang(o); dragSamples.clear(); seekHold = null
+                            scrub = seekHold ?: liveProgress; lastAng = ang(o); dragSamples.clear(); seekHold = null
                             haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove) // grab
                         }
                     },
                     onDrag = { change, _ ->
                         if (ringDrag) {
                             change.consume()
-                            val before = scrub ?: rawProgress
+                            val before = scrub ?: liveProgress
                             val a = ang(change.position)
                             val now = scrubFraction(before, lastAng, a)
                             scrub = now; lastAng = a
@@ -320,7 +324,7 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                         scrub?.let { at ->
                             val landing = releaseLanding(at, dragSamples.toList())
                             seekHold = landing; settling = true
-                            PlayerManager.seekTo((landing * state.durationMs).toLong())
+                            PlayerManager.seekTo((landing * liveDuration).toLong())
                         }
                         scrub = null
                     },
@@ -352,6 +356,25 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
         ) {
             Text("Playlist", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack,
                 modifier = Modifier.weight(1f).clickable(onClick = onBack))
+            // Group play status where the host actually is (the player), not only on the Group play screen.
+            val party by com.abhi.musicapp.party.PartyHost.state.collectAsState()
+            val partyGuest by com.abhi.musicapp.party.PartyGuest.state.collectAsState()
+            val partyLabel = when {
+                fixture != null -> null
+                party.live -> "Party · ${party.listeners}"
+                partyGuest !is com.abhi.musicapp.party.PartyGuest.State.Idle -> "In a party"
+                else -> null
+            }
+            if (partyLabel != null) {
+                Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).background(com.abhi.musicapp.ui.theme.Panel)
+                    .clickable(onClick = onOpenGroupPlay).padding(horizontal = 10.dp, vertical = 6.dp).testTag("partyPill"),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Orangs))
+                    androidx.compose.foundation.layout.Spacer(Modifier.width(6.dp))
+                    Text(partyLabel, fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 12.sp, color = InkBlack)
+                }
+                androidx.compose.foundation.layout.Spacer(Modifier.width(14.dp))
+            }
             Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_more), contentDescription = "Menu", tint = InkBlack,
                 modifier = Modifier.clickable { overlay = if (overlay == 1) 0 else 1 })
         }
@@ -435,16 +458,16 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                 ).forEach { (m, icon, label) ->
                     val on = m == current
                     Box(Modifier.weight(1f).height(36.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
-                        .background(if (on) Orangs else androidx.compose.ui.graphics.Color.Transparent)
+                        .background(if (on) com.abhi.musicapp.ui.theme.SelectedFill else androidx.compose.ui.graphics.Color.Transparent)
                         .clickable(onClickLabel = label) { if (fixture == null) PlayerManager.setPlayMode(m) }
                         .semantics { contentDescription = label; selected = on }.testTag("playmode_$label"),
                         contentAlignment = Alignment.Center) {
-                        Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack, modifier = Modifier.size(18.dp))
+                        Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnSelected else InkBlack, modifier = Modifier.size(18.dp))
                     }
                 }
             }
-            // All seven entries are wired to real behaviour. "Delete" means remove-from-library only (Recycle Bin): the audio file is never touched.
-            listOf("Sleep Time", "Add to playlist", "Share", "Speed", "Remove from library", "Equaliser", "Lyrics").forEach { t ->
+            // All eight entries are wired to real behaviour. "Delete" means remove-from-library only (Recycle Bin): the audio file is never touched.
+            listOf("Sleep Time", "Add to playlist", "Share", "Speed", "Remove from library", "Equaliser", "Lyrics", "Group play").forEach { t ->
                 val off = false
                 Row(Modifier.fillMaxWidth().height(if (landscape) 40.dp else 51.dp).testTag("menu_" + t).then(if (off) Modifier else Modifier.clickable {
                     overlay = if (fixture != null) 0 else when (t) {
@@ -455,13 +478,15 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                         "Remove from library" -> 10
                         "Lyrics" -> 9
                         "Equaliser" -> { onOpenEqualiser(); 0 }
+                        "Group play" -> { onOpenGroupPlay(); 0 }
                         else -> 0
                     }
                 }).padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     val glyph = when (t) {
                         "Sleep Time" -> com.abhi.musicapp.R.drawable.hi_sleep; "Add to playlist" -> com.abhi.musicapp.R.drawable.hi_playlist_add; "Share" -> com.abhi.musicapp.R.drawable.hi_share; "Speed" -> com.abhi.musicapp.R.drawable.hi_speed
-                        "Remove from library" -> com.abhi.musicapp.R.drawable.hi_delete; "Equaliser" -> com.abhi.musicapp.R.drawable.hi_equaliser; else -> com.abhi.musicapp.R.drawable.hi_lyrics
+                        "Remove from library" -> com.abhi.musicapp.R.drawable.hi_delete; "Equaliser" -> com.abhi.musicapp.R.drawable.hi_equaliser
+                        "Group play" -> com.abhi.musicapp.R.drawable.hi_group; else -> com.abhi.musicapp.R.drawable.hi_lyrics
                     }
                     Icon(androidx.compose.ui.res.painterResource(glyph), contentDescription = null, tint = if (off) pill else InkBlack, modifier = Modifier.size(18.dp))
                     androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))

@@ -45,6 +45,7 @@ object Routes {
     const val RECYCLE = "recycle"
     const val READ_NOW = "readnow"
     const val READ_DOC = "readdoc"
+    const val GROUP_PLAY = "groupplay"
     const val PLAYLIST_DETAIL = "playlist/{name}"
     fun playlistDetail(name: String) = "playlist/${android.net.Uri.encode(name)}"
 }
@@ -90,6 +91,7 @@ fun AppNav() {
                 onOpenSearch = { nav.navigate(Routes.SEARCH) },
                 onOpenSettings = { nav.navigate(Routes.SETTINGS) },
                 onOpenDownloads = { nav.navigate("downloads/queue") }, // the Download button: what you have downloaded and what is in progress
+                onOpenGroupPlay = { nav.navigate(Routes.GROUP_PLAY) },
                 onOpenDownloadSource = { spotify -> nav.navigate(if (spotify) "downloads?source=spotify" else Routes.DOWNLOADS) },
                 onOpenFolders = { name -> nav.navigate(Routes.folders(name)) },
                 onOpenPlaylist = { name -> nav.navigate(Routes.playlistDetail(name)) },
@@ -97,7 +99,8 @@ fun AppNav() {
                 onOpenArtist = { name -> nav.navigate("artist?name=" + android.net.Uri.encode(name)) },
             )
         }
-        screen(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }, onOpenEqualiser = { nav.navigate(Routes.EQUALISER) }) }
+        screen(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }, onOpenEqualiser = { nav.navigate(Routes.EQUALISER) }, onOpenGroupPlay = { nav.navigate(Routes.GROUP_PLAY) }) }
+        screen(Routes.GROUP_PLAY) { com.abhi.musicapp.ui.screens.GroupPlayScreen(onBack = { nav.popBackStack() }, onChooseSong = { if (!nav.popBackStack(Routes.HOME, false)) nav.navigate(Routes.HOME) }) }
         screen(Routes.SEARCH) { SearchScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }) }
         screen(Routes.SETTINGS) {
             SettingsScreen(
@@ -106,6 +109,8 @@ fun AppNav() {
                     when (label) {
                         "Recycle bin" -> nav.navigate(Routes.RECYCLE)
                         "Read Now" -> nav.navigate(Routes.READ_NOW)
+                        "Group play" -> nav.navigate(Routes.GROUP_PLAY)
+                        "Downloads" -> nav.navigate("downloads/queue")
                         "Equaliser" -> nav.navigate(Routes.EQUALISER)
                         "Theme", "Accent color" -> nav.navigate(Routes.THEMES)
                         "Set ringtone" -> nav.navigate(Routes.RINGTONE)

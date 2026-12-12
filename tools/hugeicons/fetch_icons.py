@@ -33,6 +33,8 @@ ICONS = {
     "folder_sync": "folder-sync",
     "folder": "folder-01",
     "playlist": "playlist-01",
+    "group": "user-group",
+    "party": "soundcloud",
     "read_doc": "ai-voice",
     "spotify": "spotify",
     "youtube": "youtube",

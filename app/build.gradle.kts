@@ -82,6 +82,8 @@ dependencies {
     implementation("androidx.navigation:navigation-compose:2.7.7")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
     implementation("androidx.media3:media3-session:1.4.1")
+    // Group play: QR code on the host screen so phones without the app can open the web player (Apache-2.0).
+    implementation("com.google.zxing:core:3.5.3")
     // YouTube playlist download engine: yt-dlp (self-updated from its GitHub releases at runtime) on a bundled
     // Python, via youtubedl-android (GPL-3.0, see licenses/). Used only behind download/DownloadEngine.kt.
     implementation("io.github.junkfood02.youtubedl-android:library:0.18.1")

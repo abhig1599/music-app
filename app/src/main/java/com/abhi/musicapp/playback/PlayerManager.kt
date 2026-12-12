@@ -286,6 +286,29 @@ object PlayerManager {
     /** Playback speed (0.5x..2.0x). Media3 keeps pitch by default. */
     fun setSpeed(speed: Float) { controller?.setPlaybackSpeed(speed.coerceIn(0.5f, 2.0f)); pushState() }
 
+    /**
+     * The exact position right now, stamped with this phone's clock (call on the main thread). Group play's host sends
+     * this to the other phones. Null when nothing is loaded or the item is not a song from the library.
+     */
+    fun liveSnapshot(): com.abhi.musicapp.party.PartySnapshot? {
+        // The service's own player is in this process: read it directly. The MediaController only gets position updates
+        // now and then and estimates in between, which drifted hundreds of ms around play, pause and skip.
+        val c: Player = PlaybackService.exo ?: controller ?: return null
+        val item = c.currentMediaItem ?: return null
+        val id = item.mediaId.toLongOrNull() ?: return null
+        val md = item.mediaMetadata
+        return com.abhi.musicapp.party.PartySnapshot(
+            trackId = id, title = md.title?.toString().orEmpty(), artist = md.artist?.toString().orEmpty(),
+            durationMs = c.duration.coerceAtLeast(0L), positionMs = c.currentPosition.coerceAtLeast(0L),
+            playing = c.isPlaying, speed = c.playbackParameters.speed, hostClockMs = android.os.SystemClock.elapsedRealtime(),
+            nextTrackId = c.nextMediaItemIndex.takeIf { it != androidx.media3.common.C.INDEX_UNSET }
+                ?.let { runCatching { c.getMediaItemAt(it).mediaId.toLongOrNull() }.getOrNull() } ?: -1,
+        )
+    }
+
+    /** Stop this phone's own player (a Group play guest hears the host's song instead). */
+    fun pause() { controller?.pause() }
+
     private fun pushState() {
         val c = controller ?: return
         _modes.value = Modes(c.shuffleModeEnabled, c.repeatMode)

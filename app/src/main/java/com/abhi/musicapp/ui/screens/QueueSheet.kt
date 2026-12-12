@@ -258,8 +258,8 @@ private fun QueueRow(
 
 @Composable
 private fun ModeButton(@androidx.annotation.DrawableRes icon: Int, label: String, on: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) Orangs else com.abhi.musicapp.ui.theme.Raised).clickable(onClickLabel = label, onClick = onClick)
+    Box(Modifier.size(40.dp).clip(CircleShape).background(if (on) com.abhi.musicapp.ui.theme.SelectedFill else com.abhi.musicapp.ui.theme.Raised).clickable(onClickLabel = label, onClick = onClick)
         .semantics { contentDescription = label }.testTag("mode_$label"), contentAlignment = Alignment.Center) {
-        Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack, modifier = Modifier.size(20.dp))
+        Icon(androidx.compose.ui.res.painterResource(icon), contentDescription = null, tint = if (on) com.abhi.musicapp.ui.theme.OnSelected else InkBlack, modifier = Modifier.size(20.dp))
     }
 }

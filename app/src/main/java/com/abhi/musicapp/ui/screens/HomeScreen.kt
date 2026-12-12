@@ -100,6 +100,8 @@ fun HomeScreen(
     onOpenDownloadSource: (spotify: Boolean) -> Unit = {},
     /** Artists tab row: that artist's songs ("" = untagged). */
     onOpenArtist: (String) -> Unit = {},
+    /** Party tile (top-left grid): Group play. */
+    onOpenGroupPlay: () -> Unit = {},
     /** Render-only: supply library contents so the shipped layout (not the design fixture) renders in tests without MediaStore. */
     songsFixture: List<Song>? = null,
     /** Render-only: Figma 'Home page- update avilable' shows an orange header pill. No updater exists, so the app never sets this. */
@@ -227,16 +229,17 @@ fun HomeScreen(
                     Row {
                         CircleTile(com.abhi.musicapp.R.drawable.hi_settings, "Settings", onOpenSettings, circleBg, Modifier.size(63.dp))
                         Spacer(Modifier.width(12.dp))
+                        // Group play (party) sits where Downloads was; Downloads moved to Settings (Spotify and YouTube
+                        // below already lead to downloading). A full orange ring shows while this phone is in a party.
                         val ringColor = com.abhi.musicapp.ui.theme.Orangs
-                        // Figma "Download add in the home page": an orange ring around Downloads shows the batch's progress.
-                        val dlJobs by com.abhi.musicapp.download.DownloadCenter.jobs.collectAsState()
-                        val ring = if (downloadRingFixture) 100f / 360f else com.abhi.musicapp.download.DownloadCenter.overallProgress(dlJobs)
-                        if (!designFixture) LaunchedEffect(Unit) { com.abhi.musicapp.download.DownloadCenter.load(context) }
-                        CircleTile(com.abhi.musicapp.R.drawable.hi_download, "Downloads", onOpenDownloads, circleBg,
-                            Modifier.size(63.dp).then(if (ring != null) Modifier.drawWithContent {
+                        val hosting by com.abhi.musicapp.party.PartyHost.state.collectAsState()
+                        val guestState by com.abhi.musicapp.party.PartyGuest.state.collectAsState()
+                        val inParty = !designFixture && (hosting.live || guestState !is com.abhi.musicapp.party.PartyGuest.State.Idle)
+                        CircleTile(com.abhi.musicapp.R.drawable.hi_party, "Group play", onOpenGroupPlay, circleBg,
+                            Modifier.size(63.dp).then(if (inParty) Modifier.drawWithContent {
                                 drawContent()
                                 val w = 3.dp.toPx()
-                                drawArc(ringColor, -90f, 360f * ring.coerceIn(0.02f, 1f), false,
+                                drawArc(ringColor, -90f, 360f, false,
                                     topLeft = androidx.compose.ui.geometry.Offset(w / 2, w / 2),
                                     size = androidx.compose.ui.geometry.Size(size.width - w, size.height - w),
                                     style = androidx.compose.ui.graphics.drawscope.Stroke(w, cap = androidx.compose.ui.graphics.StrokeCap.Round))

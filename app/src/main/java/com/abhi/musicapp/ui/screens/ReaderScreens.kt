@@ -292,8 +292,8 @@ fun ReadNowScreen(onBack: () -> Unit, fixtureApiName: String? = null, designComp
                 Row(Modifier.clip(RoundedCornerShape(10.dp)).background(Panel).padding(3.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                     listOf(ReaderKind.GEMINI to "Gemini", ReaderKind.CUSTOM to "Custom").forEach { (k, l) ->
                         val on = form.kind == k
-                        Text(l, fontFamily = GeistMono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnAccent else InkBlack,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) Orangs else Color.Transparent)
+                        Text(l, fontFamily = GeistMono, fontSize = 13.sp, color = if (on) com.abhi.musicapp.ui.theme.OnSelected else InkBlack,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) com.abhi.musicapp.ui.theme.SelectedFill else Color.Transparent)
                                 .clickable { form.kind = k; form.error = null }.padding(horizontal = 14.dp, vertical = 7.dp))
                     }
                 }

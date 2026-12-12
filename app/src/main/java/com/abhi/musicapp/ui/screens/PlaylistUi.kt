@@ -110,7 +110,8 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
                 error?.let { Text(it, fontSize = 13.sp, color = GrayText, modifier = Modifier.padding(top = 6.dp)) }
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Panel).clickable { creating = false; name = "" },
+                    Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Raised)
+                        .border(1.dp, com.abhi.musicapp.ui.theme.Hairline, RoundedCornerShape(10.dp)).clickable { creating = false; name = "" },
                         contentAlignment = Alignment.Center) { Text("Cancel", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack) }
                     Box(Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(10.dp)).background(if (name.isBlank()) com.abhi.musicapp.ui.theme.Panel else com.abhi.musicapp.ui.theme.Orangs)
                         .clickable(enabled = name.isNotBlank()) {
@@ -123,8 +124,9 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(12.dp)).clickable { creating = true }.padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Orangs), contentAlignment = Alignment.Center) {
-                        Text("+", fontSize = 26.sp, color = com.abhi.musicapp.ui.theme.OnAccent)
+                    Box(Modifier.size(50.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Raised)
+                        .border(1.dp, com.abhi.musicapp.ui.theme.Hairline, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Text("+", fontSize = 26.sp, color = InkBlack)
                     }
                     Spacer(Modifier.width(14.dp))
                     Text("New playlist", fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack)

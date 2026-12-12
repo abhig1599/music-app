@@ -80,11 +80,11 @@ fun IconTile(icon: ImageVector, contentDescription: String, onClick: () -> Unit,
     }
 }
 
-/** Filter chip row: "All 20", "Folders 02", ... active chip is Orangs. */
+/** Filter chip row: "All 20", "Folders 02", ... the active chip uses the neutral selected fill (orange is for primary actions). */
 @Composable
 fun FilterChip(label: String, count: String?, active: Boolean, onClick: () -> Unit) {
-    val bg = if (active) Orangs else SurfaceSoft
-    val fg = if (active) com.abhi.musicapp.ui.theme.OnAccent else InkBlack
+    val bg = if (active) com.abhi.musicapp.ui.theme.SelectedFill else SurfaceSoft
+    val fg = if (active) com.abhi.musicapp.ui.theme.OnSelected else InkBlack
     Row(
         modifier = Modifier
             .height(37.dp)
@@ -97,7 +97,7 @@ fun FilterChip(label: String, count: String?, active: Boolean, onClick: () -> Un
         Text(label, color = fg, fontSize = 16.sp, maxLines = 1, softWrap = false, fontFamily = com.abhi.musicapp.ui.theme.GeistMono)
         if (count != null) {
             Spacer(Modifier.width(2.dp))
-            Text(count, color = if (active) com.abhi.musicapp.ui.theme.OnAccent.copy(alpha = 0.7f) else GrayText, fontSize = 11.sp,
+            Text(count, color = if (active) com.abhi.musicapp.ui.theme.OnSelected.copy(alpha = 0.7f) else GrayText, fontSize = 11.sp,
                 modifier = Modifier.offset(y = (-6).dp))
         }
     }

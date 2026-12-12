@@ -1,5 +1,6 @@
 package com.abhi.musicapp.ui.screens
 
+import androidx.compose.foundation.layout.heightIn
 import com.abhi.musicapp.ui.theme.Bg
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -145,21 +146,21 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
                 Spacer(Modifier.height(24.dp))
                 Text(if (live) "Download Playlist" else "Downlaod Playlist", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack)
                 Spacer(Modifier.height(20.dp))
-                // Source: Spotify (coming soon) and YouTube. The active one is solid orange (the 10% accent), the other neutral.
+                // Source: Spotify and YouTube. The active one uses the neutral selected fill; orange is kept for the main action.
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     val sp = source == Source.SPOTIFY
-                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (sp) Orangs else Raised).clickable { if (source != Source.SPOTIFY) { source = Source.SPOTIFY; link = ""; found = null; error = null; queued = false } }
+                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (sp) com.abhi.musicapp.ui.theme.SelectedFill else Raised).clickable { if (source != Source.SPOTIFY) { source = Source.SPOTIFY; link = ""; found = null; error = null; queued = false } }
                         .padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.hi_spotify), null, tint = if (sp) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.hi_spotify), null, tint = if (sp) com.abhi.musicapp.ui.theme.OnSelected else InkBlack, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("Spotify", fontFamily = GeistMono, fontSize = 13.sp, fontWeight = if (sp) FontWeight.Medium else FontWeight.Normal, color = if (sp) OnAccent else InkBlack)
+                        Text("Spotify", fontFamily = GeistMono, fontSize = 13.sp, fontWeight = if (sp) FontWeight.Medium else FontWeight.Normal, color = if (sp) com.abhi.musicapp.ui.theme.OnSelected else InkBlack)
                     }
                     val yt = source == Source.YOUTUBE
-                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (yt) Orangs else Raised).clickable { if (source != Source.YOUTUBE) { source = Source.YOUTUBE; link = ""; found = null; error = null; queued = false } }
+                    Row(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(if (yt) com.abhi.musicapp.ui.theme.SelectedFill else Raised).clickable { if (source != Source.YOUTUBE) { source = Source.YOUTUBE; link = ""; found = null; error = null; queued = false } }
                         .padding(horizontal = 16.dp).testTag("sourceYouTube"), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.hi_youtube), null, tint = if (yt) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.hi_youtube), null, tint = if (yt) com.abhi.musicapp.ui.theme.OnSelected else InkBlack, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("YouTube", fontFamily = GeistMono, fontSize = 13.sp, fontWeight = if (yt) FontWeight.Medium else FontWeight.Normal, color = if (yt) OnAccent else InkBlack)
+                        Text("YouTube", fontFamily = GeistMono, fontSize = 13.sp, fontWeight = if (yt) FontWeight.Medium else FontWeight.Normal, color = if (yt) com.abhi.musicapp.ui.theme.OnSelected else InkBlack)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -174,10 +175,15 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { fetch() }),
                 )
-                Box(Modifier.size(com.abhi.musicapp.ui.components.InputSpec.Height).clip(RoundedCornerShape(com.abhi.musicapp.ui.components.InputSpec.Radius)).background(if (link.isNotBlank()) Orangs else Raised)
+                // Primary only while it is the next step (a link typed, nothing loaded); once a playlist shows, the pinned
+                // Download button is the one primary action and this becomes a secondary button.
+                val fetchPrimary = link.isNotBlank() && found == null
+                val fetchShape = RoundedCornerShape(com.abhi.musicapp.ui.components.InputSpec.Radius)
+                Box(Modifier.size(com.abhi.musicapp.ui.components.InputSpec.Height).clip(fetchShape).background(if (fetchPrimary) Orangs else Raised)
+                    .then(if (fetchPrimary) Modifier else Modifier.border(1.dp, Hairline, fetchShape))
                     .clickable(enabled = link.isNotBlank() && !loading) { fetch() }.testTag("fetchPlaylist"), contentAlignment = Alignment.Center) {
-                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = if (link.isNotBlank()) OnAccent else InkBlack, strokeWidth = 2.dp)
-                    else Icon(painterResource(R.drawable.hi_download), "Read playlist", tint = if (link.isNotBlank()) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
+                    if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = if (fetchPrimary) OnAccent else InkBlack, strokeWidth = 2.dp)
+                    else Icon(painterResource(R.drawable.hi_download), "Read playlist", tint = if (fetchPrimary) OnAccent else InkBlack, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -263,7 +269,7 @@ fun DownloadsScreen(onBack: () -> Unit, fixture: DlFixture = DlFixture.None, onO
 /** One numbered song row inside the playlist card; X before queueing, download state after. */
 @Composable
 private fun TrackRow(n: Int, title: String, sub: String, job: DownloadJob?, onRemove: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 14.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(n.toString().padStart(2, '0'), fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, modifier = Modifier.width(36.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 15.sp, color = InkBlack, maxLines = 1, overflow = TextOverflow.Ellipsis)
