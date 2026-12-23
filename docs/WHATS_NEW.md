@@ -1,0 +1,4 @@
+- One home for phone and online music
+- Playlists sync from Spotify, YouTube Music and Apple Music
+- Lyrics by themselves, and better headphone sound
+- Copies are skipped when you download

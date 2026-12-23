@@ -199,17 +199,17 @@ internal fun ReaderOnboardingStep(onDone: () -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Text("Enable Reader", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = InkBlack)
             Spacer(Modifier.height(10.dp))
-            Text("Read Doc turns PDFs, Word, Google Docs and text files into a track you can listen to. It already works with your phone's own voice.",
+            Text("Listen to PDFs, Word and text files.",
                 fontFamily = GeistMono, fontSize = 12.sp, color = InkBlack, lineHeight = 16.sp)
             Spacer(Modifier.height(8.dp))
-            Text("Optional: add a free Google Gemini key for a more natural voice and scanned PDFs.",
+            Text("Add a Gemini key for a better voice.",
                 fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, lineHeight = 16.sp)
             Spacer(Modifier.height(4.dp))
             GeminiKeyLink()
             Spacer(Modifier.height(10.dp))
             ReaderFormFields(form)
             Spacer(Modifier.height(10.dp))
-            Text("Your key stays on this phone, encrypted, and is only sent to Google when you use Read Now.",
+            Text("Your key stays on this phone. Only Google gets it.",
                 fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, lineHeight = 14.sp)
             Spacer(Modifier.height(12.dp))
         }
@@ -237,10 +237,10 @@ fun ReadNowScreen(onBack: () -> Unit, fixtureApiName: String? = null, designComp
     val api = if (fixtureApiName != null) ReaderApi(ReaderKind.GEMINI, fixtureApiName, "xxxxhello") else saved
     var adding by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    FigmaPage("Read Now", onBack, titleSize = 30.sp, chevronBack = true) {
+    FigmaPage("Reading voice", onBack, titleSize = 30.sp, chevronBack = true) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Raised).padding(14.dp).animateContentSize()) {
-                Text("API Collection", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+                Text("Your key", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
                 Spacer(Modifier.height(12.dp))
                 if (api != null) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -259,23 +259,23 @@ fun ReadNowScreen(onBack: () -> Unit, fixtureApiName: String? = null, designComp
                     }
                     Spacer(Modifier.height(12.dp))
                     Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(Panel), contentAlignment = Alignment.Center) {
-                        Text("Add API", fontFamily = GeistMono, fontSize = 15.sp, color = GrayText)
+                        Text("Add key", fontFamily = GeistMono, fontSize = 15.sp, color = GrayText)
                     }
                 } else {
                     Box(Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(painterResource(R.drawable.hi_read_doc), null, tint = GrayText, modifier = Modifier.size(40.dp))
                             Spacer(Modifier.height(10.dp))
-                            Text("No API added yet", fontSize = 15.sp, color = InkBlack)
+                            Text("No key yet", fontSize = 15.sp, color = InkBlack)
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(Contrast).clickable(enabled = fixtureApiName == null) { adding = true }
                         .testTag("addApi"), contentAlignment = Alignment.Center) {
-                        Text("Add API", fontFamily = GeistMono, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OnContrast)
+                        Text("Add key", fontFamily = GeistMono, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = OnContrast)
                     }
                 }
             }
-            Text("You can keep one API at a time. If Read Now stops working, delete the API and add a new one.",
+            Text("One key at a time.",
                 fontFamily = GeistMono, fontSize = 12.sp, color = GrayText)
         }
     }
@@ -299,7 +299,7 @@ fun ReadNowScreen(onBack: () -> Unit, fixtureApiName: String? = null, designComp
                 }
                 Spacer(Modifier.height(12.dp))
                 if (form.kind == ReaderKind.GEMINI) { GeminiKeyLink(); Spacer(Modifier.height(6.dp)) }
-                else { Text("Any OpenAI-compatible service with a speech endpoint (/audio/speech). Custom APIs read Word, Google Docs, OpenDocument, RTF and text files; PDFs need Gemini.",
+                else { Text("Needs an OpenAI-style /audio/speech service. No PDFs.",
                     fontFamily = GeistMono, fontSize = 11.sp, color = GrayText); Spacer(Modifier.height(10.dp)) }
                 ReaderFormFields(form)
                 Spacer(Modifier.height(16.dp))
@@ -339,7 +339,7 @@ fun ReadDocScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onOpenSettings: 
         val song = com.abhi.musicapp.library.Song(it.mediaId, it.title, "Read Now", it.durationMs, Uri.parse(it.uri))
         com.abhi.musicapp.playback.PlayerManager.playAll(listOf(song), 0); onOpenPlayer()
     }
-    FigmaPage("Read Doc...", onBack, titleSize = 30.sp, chevronBack = true) {
+    FigmaPage("Read aloud", onBack, titleSize = 30.sp, chevronBack = true) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items.forEach { item ->
                 Row(Modifier.fillMaxWidth().height(68.dp).clip(RoundedCornerShape(12.dp)).background(Raised).border(1.dp, Hairline, RoundedCornerShape(12.dp))
@@ -390,8 +390,7 @@ fun ReadDocScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onOpenSettings: 
                 else -> {}
             }
             WideAction("Clear All", primary = false, enabled = items.isNotEmpty() && state !is ReadNowEngine.State.Working) { ReadNowEngine.clearAll(ctx) }
-            if (api == null && state !is ReadNowEngine.State.Working) Text("Reads on the phone with its own voice, no internet needed. For a more natural voice (and scanned PDFs), add a Gemini key in Settings > Read Now.",
-                fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, modifier = Modifier.clickable { onOpenSettings() })
+            com.abhi.musicapp.ui.components.LinkRow("Reading voice", if (api == null) "Your phone's voice" else "Your key", com.abhi.musicapp.R.drawable.hi_sound) { onOpenSettings() }
             if (state is ReadNowEngine.State.Working) WideAction("Cancel", primary = true) { ReadNowEngine.cancel() }
             else WideAction("Read Now", primary = true, enabled = picked != null) { picked?.let { ReadNowEngine.start(ctx, it) } }
         }

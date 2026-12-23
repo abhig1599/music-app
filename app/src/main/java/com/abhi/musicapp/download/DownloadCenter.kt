@@ -22,6 +22,8 @@ data class DownloadJob(
     val status: Status = Status.PENDING, val progress: Float = 0f, val error: String? = null, val mediaId: Long = -1L,
     /** True when it came from a playlist link: the songs are also grouped as an app playlist. */
     val asPlaylist: Boolean = true,
+    /** Seconds to go, once that can be told. */
+    val leftSec: Int? = null,
 ) {
     enum class Status { PENDING, DOWNLOADING, DONE, FAILED }
 }
@@ -65,21 +67,43 @@ object DownloadCenter {
     }
 
     /** Queue these songs (skipping ones already queued or downloaded) and start. */
-    fun enqueue(ctx: Context, playlist: String, tracks: List<RemoteTrack>) {
+    fun enqueue(ctx: Context, playlist: String, tracks: List<RemoteTrack>, asPlaylist: Boolean = tracks.size > 1, /** Also ones downloaded before. */ again: Boolean = false) {
         load(ctx)
         val have = _jobs.value.associateBy { it.trackId }
-        val add = tracks.filter { have[it.id]?.status.let { s -> s == null || s == DownloadJob.Status.FAILED } }
+        val add = tracks.filter { have[it.id]?.status.let { s -> s == null || s == DownloadJob.Status.FAILED || again && s == DownloadJob.Status.DONE } }
         _jobs.value = _jobs.value.filterNot { j -> add.any { it.id == j.trackId } } +
-            add.map { DownloadJob(it.id, it.url, it.title, it.artist, playlist, asPlaylist = tracks.size > 1) }
+            add.map { DownloadJob(it.id, it.url, it.title, it.artist, playlist, asPlaylist = asPlaylist) }
         _paused.value = false
+        batch(add.map { it.id })
         save(ctx); DownloadService.start(ctx)
     }
 
-    fun retry(ctx: Context, trackId: String) { update(ctx, trackId) { it.copy(status = DownloadJob.Status.PENDING, error = null, progress = 0f) }; DownloadService.start(ctx) }
+    /** What the download button's ring stands for: the songs asked for since the list was last quiet. */
+    data class Ring(val part: Float, val left: Int, val leftSec: Int?, val total: Int)
+    private var batch = emptySet<String>()
+    private fun batch(ids: List<String>) { val busy = _jobs.value.any { it.trackId !in ids && (it.status == DownloadJob.Status.PENDING || it.status == DownloadJob.Status.DOWNLOADING) }; batch = (if (busy) batch else emptySet()) + ids }
+    /** Null when nothing is waiting or downloading. */
+    fun ring(list: List<DownloadJob>): Ring? {
+        val busy = list.filter { it.status == DownloadJob.Status.PENDING || it.status == DownloadJob.Status.DOWNLOADING }; if (busy.isEmpty()) return null
+        val all = busy + list.filter { it.status == DownloadJob.Status.DONE && it.trackId in batch }
+        val known = busy.filter { it.status == DownloadJob.Status.DOWNLOADING }.mapNotNull { it.leftSec }
+        return Ring(all.sumOf { (if (it.status == DownloadJob.Status.DONE) 1f else it.progress).toDouble() }.toFloat() / all.size, busy.size, if (busy.size == known.size) known.maxOrNull() else null, all.size)
+    }
+    /** From how long the first [part] took. */
+    internal fun secondsLeft(ms: Long, part: Float): Int? = if (part < 0.04f || ms < 700) null else (ms * (1 - part) / part / 1000).toInt() + 1
+
+    /** Save one online song from Discover. False when its artist or licence doesn't allow that. */
+    fun saveOnline(ctx: Context, t: com.abhi.musicapp.online.OnlineTrack): Boolean {
+        val e = DirectEngine.entry(t) ?: return false
+        enqueue(ctx, t.source.label, listOf(e))
+        return true
+    }
+
+    fun retry(ctx: Context, trackId: String) { batch(listOf(trackId)); update(ctx, trackId) { it.copy(status = DownloadJob.Status.PENDING, error = null, progress = 0f) }; DownloadService.start(ctx) }
 
     /** Remove from the list (cancels it if it is downloading). A finished song stays in your library. */
     fun remove(ctx: Context, trackId: String) {
-        if (_jobs.value.firstOrNull { it.trackId == trackId }?.status == DownloadJob.Status.DOWNLOADING) DownloadEngine.current.cancel(trackId)
+        _jobs.value.firstOrNull { it.trackId == trackId }?.takeIf { it.status == DownloadJob.Status.DOWNLOADING }?.let { DownloadEngine.of(it.url).cancel(trackId) }
         _jobs.value = _jobs.value.filterNot { it.trackId == trackId }; save(ctx)
     }
 
@@ -87,7 +111,7 @@ object DownloadCenter {
 
     fun pauseAll(ctx: Context) {
         _paused.value = true
-        _jobs.value.firstOrNull { it.status == DownloadJob.Status.DOWNLOADING }?.let { DownloadEngine.current.cancel(it.trackId) }
+        _jobs.value.filter { it.status == DownloadJob.Status.DOWNLOADING }.forEach { DownloadEngine.of(it.url).cancel(it.trackId) }
         _jobs.value = _jobs.value.map { if (it.status == DownloadJob.Status.DOWNLOADING) it.copy(status = DownloadJob.Status.PENDING, progress = 0f) else it }
         save(ctx)
     }
@@ -105,33 +129,38 @@ object DownloadCenter {
         _jobs.value = _jobs.value.map { if (it.trackId == id) f(it) else it }; save(ctx)
     }
 
-    /** Runs the queue until it is empty or paused. Called by [DownloadService]; [onChange] refreshes its notification. */
+    /** Runs the queue until it is empty or paused, two songs at a time. Called by [DownloadService]; [onChange] refreshes its notification. */
     internal fun runQueue(ctx: Context, onChange: () -> Unit, onIdle: () -> Unit) {
         load(ctx)
         if (worker?.isActive == true) return
         worker = scope.launch {
-            val engine = DownloadEngine.current
-            val cache = File(ctx.cacheDir, "downloads")
-            while (isActive && !_paused.value) {
-                val next = _jobs.value.firstOrNull { it.status == DownloadJob.Status.PENDING } ?: break
-                update(ctx, next.trackId) { it.copy(status = DownloadJob.Status.DOWNLOADING, progress = 0f, error = null) }; onChange()
-                val result = runCatching {
-                    var lastShown = -1
-                    val files = engine.download(ctx, next, cache, wantLyrics = true) { p ->
-                        val pct = (p * 100).toInt()
-                        if (pct != lastShown) { lastShown = pct; scope.launch { update(ctx, next.trackId) { j -> if (j.status == DownloadJob.Status.DOWNLOADING) j.copy(progress = p) else j }; onChange() } }
-                    }
-                    kotlinx.coroutines.withContext(Dispatchers.IO) { saveToLibrary(ctx, next, files) }
-                }
-                if (_paused.value) break
-                result.fold(
-                    { id -> update(ctx, next.trackId) { it.copy(status = DownloadJob.Status.DONE, progress = 1f, mediaId = id) } },
-                    { e -> if (_jobs.value.any { it.trackId == next.trackId })
-                        update(ctx, next.trackId) { it.copy(status = DownloadJob.Status.FAILED, error = (e as? DownloadException)?.message ?: e.message ?: "The download failed.") } },
-                )
-                onChange()
-            }
+            kotlinx.coroutines.coroutineScope { repeat(2) { launch { work(ctx, onChange) } } }
             onIdle()
+        }
+    }
+
+    private suspend fun work(ctx: Context, onChange: () -> Unit) {
+        val cache = File(ctx.cacheDir, "downloads")
+        while (kotlinx.coroutines.currentCoroutineContext().isActive && !_paused.value) {
+            val next = _jobs.value.firstOrNull { it.status == DownloadJob.Status.PENDING }
+                ?: if (_jobs.value.any { it.status == DownloadJob.Status.DOWNLOADING }) { kotlinx.coroutines.delay(400); continue } else break // the other one is still busy: something may be added
+            update(ctx, next.trackId) { it.copy(status = DownloadJob.Status.DOWNLOADING, progress = 0f, error = null, leftSec = null) }; onChange()
+            val result = runCatching {
+                var lastShown = -1; var began = 0L
+                val files = DownloadEngine.of(next.url).download(ctx, next, cache, wantLyrics = true) { p ->
+                    val pct = (p * 100).toInt(); val now = android.os.SystemClock.elapsedRealtime(); if (began == 0L && p > 0f) began = now
+                    if (pct != lastShown) { lastShown = pct; val left = if (began == 0L) null else secondsLeft(now - began, p)
+                        scope.launch { update(ctx, next.trackId) { j -> if (j.status == DownloadJob.Status.DOWNLOADING) j.copy(progress = p, leftSec = left) else j }; onChange() } }
+                }
+                kotlinx.coroutines.withContext(Dispatchers.IO) { saveToLibrary(ctx, next, files) }
+            }
+            if (_paused.value) break
+            result.fold(
+                { id -> update(ctx, next.trackId) { it.copy(status = DownloadJob.Status.DONE, progress = 1f, mediaId = id, leftSec = null) } },
+                { e -> if (_jobs.value.any { it.trackId == next.trackId })
+                    update(ctx, next.trackId) { it.copy(status = DownloadJob.Status.FAILED, leftSec = null, error = (e as? DownloadException)?.message ?: e.message ?: "The download failed.") } },
+            )
+            onChange()
         }
     }
 
@@ -141,7 +170,7 @@ object DownloadCenter {
     /** Move the downloaded file into Music/just music/Downloads, add it to the app playlist when it came from one, keep its lyrics. Returns the media id. */
     private fun saveToLibrary(ctx: Context, job: DownloadJob, files: DownloadedFiles): Long {
         val ext = files.audio.extension.lowercase()
-        val mime = when (ext) { "m4a", "mp4", "aac" -> "audio/mp4"; "webm" -> "audio/webm"; "opus", "ogg" -> "audio/ogg"; "mp3" -> "audio/mpeg"; else -> "audio/*" }
+        val mime = when (ext) { "m4a", "mp4" -> "audio/mp4"; "aac" -> "audio/aac"; "webm" -> "audio/webm"; "opus", "ogg" -> "audio/ogg"; "mp3" -> "audio/mpeg"; "flac" -> "audio/flac"; "wav" -> "audio/x-wav"; else -> "audio/*" }
         val name = (job.title.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(90).ifBlank { job.trackId }) + "." + ext
         val id: Long
         if (Build.VERSION.SDK_INT >= 29) {

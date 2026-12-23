@@ -52,4 +52,5 @@ object PlayCounts {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         p.edit().putInt(id.toString(), p.getInt(id.toString(), 0) + 1).apply()
     }
+    internal fun set(p: android.content.SharedPreferences, id: Long, n: Int) { if (id >= 0) p.edit().putInt(id.toString(), n).apply() }
 }

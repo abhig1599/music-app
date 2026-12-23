@@ -392,7 +392,7 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SourceOrMixing(state.mixing, sourceLabel ?: if (fixture != null) "[Playlist/Source]" else "Local music", 16.sp, GrayText, animate = fixture == null)
+            SourceOrMixing(state.mixing, sourceLabel ?: if (fixture != null) "[Playlist/Source]" else sourceOf(state.mediaId), 16.sp, GrayText, animate = fixture == null)
             Text(
                 if (state.hasTrack) state.title else "Nothing playing",
                 fontSize = 32.sp, fontWeight = FontWeight.Medium, color = InkBlack,
@@ -467,7 +467,7 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
                 }
             }
             // All eight entries are wired to real behaviour. "Delete" means remove-from-library only (Recycle Bin): the audio file is never touched.
-            listOf("Sleep Time", "Add to playlist", "Share", "Speed", "Remove from library", "Equaliser", "Lyrics", "Group play").forEach { t ->
+            listOf("Sleep Time", "Add to playlist", "Share", "Speed", "Remove from library", "Equaliser", "Lyrics", "Group play").filter { it != "Remove from library" || !com.abhi.musicapp.online.OnlineTracks.isOnline(state.mediaId) }.forEach { t ->
                 val off = false
                 Row(Modifier.fillMaxWidth().height(if (landscape) 40.dp else 51.dp).testTag("menu_" + t).then(if (off) Modifier else Modifier.clickable {
                     overlay = if (fixture != null) 0 else when (t) {
@@ -497,7 +497,7 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
         if (overlay == 5) SleepTimerSheet { overlay = 0 }
         if (overlay == 6) SpeedSheet { overlay = 0 }
         QueueSheet(visible = overlay == 8) { overlay = 0 }
-        if (overlay == 9) LyricsSheet(state.mediaId, state.title) { overlay = 0 }
+        if (overlay == 9) LyricsSheet(state.mediaId, state.title, state.artist, state.durationMs) { overlay = 0 }
         if (overlay == 7) Box(Modifier.align(Alignment.Center).padding(horizontal = 40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).background(sheet).padding(20.dp)) {
             Text(menuNote, fontSize = 14.sp, color = InkBlack)
         }
@@ -524,7 +524,16 @@ fun PlayerScreen(onBack: () -> Unit, fixture: PlayerUiState? = null, initialOver
 }
 
 /** Share the current audio file through the Android share sheet. Sends only the file reference he picks a target for. */
+/** Where the playing song comes from: this phone, or the online service it streams from. */
+internal fun sourceOf(mediaId: Long): String = com.abhi.musicapp.online.OnlineTracks.get(mediaId)?.source?.label ?: "Local music"
+
 internal fun shareCurrent(ctx: android.content.Context, mediaId: Long, title: String) {
+    // An online song is shared as a link to its page, never as an address that could carry a server login.
+    com.abhi.musicapp.online.OnlineTracks.get(mediaId)?.let { t ->
+        val page = t.pageUrl ?: return
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, "${t.title} by ${t.artist}\n$page")
+        ctx.startActivity(android.content.Intent.createChooser(send, "Share song").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); return
+    }
     if (mediaId < 0) return
     val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId)
     val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
@@ -574,7 +583,7 @@ private fun LandscapeBody(
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SourceOrMixing(state.mixing, sourceLabel ?: if (fixture != null) "[Playlist/Source]" else "Local music", 15.sp, GrayText, animate = fixture == null)
+                    SourceOrMixing(state.mixing, sourceLabel ?: if (fixture != null) "[Playlist/Source]" else sourceOf(state.mediaId), 15.sp, GrayText, animate = fixture == null)
                     Text(if (state.hasTrack) state.title else "Nothing playing", fontSize = 28.sp, fontWeight = FontWeight.Medium, color = InkBlack,
                         maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, letterSpacing = (-0.6).sp)
                     Text(formatMs(state.positionMs) + " / " + formatMs(state.durationMs), fontSize = 14.sp, color = GrayText, fontFamily = mono)

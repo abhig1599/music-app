@@ -43,15 +43,7 @@ fun ThemesScreen(onBack: () -> Unit) {
     val accent by ThemeState.accent
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.clickable(onClick = onBack))
-        }
-        ScreenTitle("Theme")
+        com.abhi.musicapp.ui.components.PageHeader("Theme", onBack, Modifier.padding(horizontal = 22.dp))
 
         Row(Modifier.padding(horizontal = 20.dp)) {
             ThemeState.Mode.entries.forEach { m ->
@@ -98,9 +90,5 @@ fun ThemesScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text(
-            "Dark is the default Ink palette. Light is the original Figma palette.",
-            fontSize = 12.sp, color = GrayText, modifier = Modifier.padding(horizontal = 20.dp),
-        )
     }
 }

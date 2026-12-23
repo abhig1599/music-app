@@ -117,7 +117,10 @@ object LibraryRepository {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { querySongs(context) }
 
     /** Unfiltered library, only for Settings > Visibility (so a hidden folder stays listed and can be shown again). */
-    fun queryAllSongs(context: Context): List<Song> {
+    fun queryAllSongs(context: Context): List<Song> = SongDetails.apply(context, queryRaw(context))
+
+    /** Every song with the names exactly as the phone reports them, without corrections made in the app. */
+    internal fun queryRaw(context: Context): List<Song> {
         if (!hasAudioPermission(context)) return emptyList()
         val collection = MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
         val hasRel = Build.VERSION.SDK_INT >= 29

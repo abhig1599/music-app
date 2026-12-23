@@ -90,7 +90,7 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
             }
             Text(if (creating) "New playlist" else "Add to playlist", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
             Spacer(Modifier.height(12.dp))
-            if (songId < 0) {
+            if (songId == -1L) { // online songs have ids below -1000
                 Text("No song is loaded.", fontSize = 14.sp, color = GrayText); Spacer(Modifier.height(24.dp)); return@Column
             }
             if (creating) {
@@ -143,7 +143,7 @@ fun AddToPlaylistSheet(songId: Long, onDone: () -> Unit) {
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(p.name, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = InkBlack, maxLines = 1)
-                            Text("${p.songIds.count { it in visibleIds }} songs", fontSize = 13.sp, color = GrayText)
+                            Text("${p.songIds.count { it in visibleIds || com.abhi.musicapp.online.OnlineTracks.isOnline(it) }} songs", fontSize = 13.sp, color = GrayText)
                         }
                         if (has) androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_check_circle), "In this playlist", tint = com.abhi.musicapp.ui.theme.Orangs, modifier = Modifier.size(22.dp))
                     }

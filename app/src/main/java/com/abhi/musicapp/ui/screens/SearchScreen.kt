@@ -69,7 +69,7 @@ internal object SearchHistory {
  * "Clear all"). Tapping a song plays from that result list and opens the player.
  */
 @Composable
-fun SearchScreen(onBack: () -> Unit, fixture: SearchFixture = SearchFixture.None, onOpenPlayer: () -> Unit = {}) {
+fun SearchScreen(onBack: () -> Unit, fixture: SearchFixture = SearchFixture.None, onOpenPlayer: () -> Unit = {}, onDiscover: (String) -> Unit = {}) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val live = fixture == SearchFixture.None
     var library by remember { mutableStateOf<List<com.abhi.musicapp.library.Song>>(emptyList()) }
@@ -151,6 +151,10 @@ fun SearchScreen(onBack: () -> Unit, fixture: SearchFixture = SearchFixture.None
                         }
                     }
                 }
+            }
+            // The same words can be looked for outside the phone.
+            if (live && q.length > 1) item {
+                com.abhi.musicapp.ui.components.LinkRow("Search online", "Look for \u201C$q\u201D on the internet", com.abhi.musicapp.R.drawable.hi_discover) { SearchHistory.add(context, q); keyboard?.hide(); onDiscover(q) }
             }
         }
     }

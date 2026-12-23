@@ -196,7 +196,7 @@ fun QueueSheetContent(
                 }
                 Spacer(Modifier.height(14.dp))
             }
-            if (items.isEmpty()) Text("Nothing is queued. Play a song or open a playlist first.", fontSize = 14.sp, color = GrayText)
+            if (items.isEmpty()) Text("Nothing queued yet.", fontSize = 14.sp, color = GrayText)
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // Rows are only built for an open sheet: none while it is parked (that cost 2-3 s when a song opened the
                 // player with a long queue), the first dozen during the slide-up, all of them once it has landed.

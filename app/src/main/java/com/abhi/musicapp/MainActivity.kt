@@ -23,6 +23,15 @@ class MainActivity : ComponentActivity() {
         com.abhi.musicapp.update.AppUpdater.check(this)
     }
 
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); shared(intent) }
+
+    /** "Share" in another app: a link (or some words) to look up. */
+    private fun shared(i: android.content.Intent?) {
+        if (i?.action != android.content.Intent.ACTION_SEND) return
+        val t = i.getStringExtra(android.content.Intent.EXTRA_TEXT)?.trim().orEmpty().take(500); if (t.isEmpty()) return
+        com.abhi.musicapp.ui.quiet.Quiet.incoming = Regex("""https?://\S+""").find(t)?.value ?: t.lines().first()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.abhi.musicapp.ui.theme.ThemeState.load(this)
@@ -33,6 +42,7 @@ class MainActivity : ComponentActivity() {
         }
         // The animated splash plays on a fresh launch only (not on rotation or when the app is restored).
         val firstLaunch = savedInstanceState == null
+        if (firstLaunch) shared(intent)
         setContent {
             MusicAppTheme {
                 SystemBars()

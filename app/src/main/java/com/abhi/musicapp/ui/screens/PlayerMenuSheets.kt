@@ -27,6 +27,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.asAndroidBitmap
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -174,63 +176,91 @@ fun SpeedSheet(onDismiss: () -> Unit) {
 }
 
 
-/** Lyrics: shows lyrics embedded in the MP3 file when there are any; otherwise an honest empty state. No lyrics service, no downloads. */
+/**
+ * Lyrics: from the song file, from a download, or found online (LRCLIB) when the user allows that. Timed lyrics follow
+ * the song: the current line is orange and kept in view, and tapping a line jumps there. Share picks up to five lines
+ * and turns them into a picture.
+ */
 @Composable
-fun LyricsSheet(mediaId: Long, title: String, onDismiss: () -> Unit) {
-    // Lark-style lyrics: large lines. Timed lyrics ([mm:ss.xx] lines) follow the song: the current line is orange and
-    // kept in the middle, the rest dimmed, and tapping a line jumps there. Plain lyrics read as a calm column.
+fun LyricsSheet(mediaId: Long, title: String, artist: String = "", durationMs: Long = 0L,
+    /** Another player to follow (YouTube's), instead of the app's own. */
+    position: (() -> Long)? = null, onSeek: ((Long) -> Unit)? = null, heightDp: Int = 620, onDismiss: () -> Unit) =
+    BottomSheet(heightDp = heightDp, onDismiss = onDismiss) { LyricsBody(mediaId, title, artist, durationMs, position, onSeek) }
+
+/** The lyrics themselves, for the sheet and for the player's lyrics face ([heading] off: only the words and the share button). */
+@Composable
+fun androidx.compose.foundation.layout.ColumnScope.LyricsBody(mediaId: Long, title: String, artist: String, durationMs: Long,
+    position: (() -> Long)? = null, onSeek: ((Long) -> Unit)? = null, heading: Boolean = true) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var text by remember { mutableStateOf<String?>(null) }
-    var loaded by remember { mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(mediaId) {
-        text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            if (mediaId < 0) null else com.abhi.musicapp.library.EmbeddedLyrics.read(ctx, android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, mediaId))
-                ?: com.abhi.musicapp.download.DownloadedLyrics.read(ctx, mediaId) // timed lyrics that came with a YouTube download
-        }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var text by remember(mediaId) { mutableStateOf<String?>(null) }
+    var loaded by remember(mediaId) { mutableStateOf(false) }
+    var online by remember(mediaId) { mutableStateOf(com.abhi.musicapp.playback.SoundPrefs.onlineLyrics(ctx)) }
+    var problem by remember(mediaId) { mutableStateOf<String?>(null) }
+    var picking by remember(mediaId) { mutableStateOf(false) }
+    var picked by remember(mediaId) { mutableStateOf(emptySet<Int>()) }
+    androidx.compose.runtime.LaunchedEffect(mediaId, online, durationMs > 0) { // the length tells one recording from another
+        if (durationMs <= 0) kotlinx.coroutines.delay(4_000)
+        loaded = false; problem = null
+        val w = com.abhi.musicapp.library.SongLyrics.load(ctx, mediaId, title, artist, durationMs, online)
+        text = w.text; problem = w.problem
         loaded = true
     }
     val timed = remember(text) { text?.let { parseLrc(it) }.orEmpty() }
+    val lines = remember(text) { if (timed.isNotEmpty()) timed.map { it.second } else text?.lines()?.map { it.trim() }.orEmpty() }
     val player by com.abhi.musicapp.playback.PlayerManager.state.collectAsState()
-    BottomSheet(heightDp = 620, onDismiss = onDismiss) {
-        Text("Lyrics", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
-        Text(title, fontSize = 13.sp, color = com.abhi.musicapp.ui.theme.GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        Spacer(Modifier.height(16.dp))
+        if (heading || picking) Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (picking) "Choose up to 5 lines" else "Lyrics", fontSize = 22.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+                Text(title, fontSize = 13.sp, color = GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }
+            if (lines.any { it.isNotBlank() }) com.abhi.musicapp.ui.components.RoundButton(
+                if (picking) com.abhi.musicapp.R.drawable.hi_close else com.abhi.musicapp.R.drawable.hi_share, if (picking) "Stop choosing" else "Share lyrics", { picking = !picking; picked = emptySet() })
+        }
+        if (heading || picking) Spacer(Modifier.height(16.dp))
         when {
-            !loaded -> Text("Looking for lyrics in the file\u2026", fontSize = 15.sp, color = com.abhi.musicapp.ui.theme.GrayText)
-            text == null -> Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_lyrics), null, tint = com.abhi.musicapp.ui.theme.GrayText, modifier = Modifier.size(36.dp))
+            !loaded -> Column(Modifier.fillMaxWidth().then(if (heading) Modifier.padding(vertical = 24.dp) else Modifier.weight(1f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) { com.abhi.musicapp.ui.quiet.TickSpinner(44.dp); Spacer(Modifier.height(12.dp)); Text("Looking for lyrics\u2026", fontSize = 15.sp, color = GrayText) }
+            text == null -> Column(Modifier.fillMaxWidth().then(if (heading) Modifier.padding(top = 24.dp) else Modifier.weight(1f)), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_lyrics), null, tint = GrayText, modifier = Modifier.size(36.dp))
                 Spacer(Modifier.height(12.dp))
-                Text("No lyrics in this file", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
+                Text("No lyrics found", fontSize = 17.sp, fontWeight = FontWeight.Medium, color = InkBlack)
                 Spacer(Modifier.height(6.dp))
-                Text("Lyrics show here when they are saved inside the song file, or came with a download. Timed lyrics follow the music.",
-                    fontSize = 13.sp, color = com.abhi.musicapp.ui.theme.GrayText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(problem ?: if (online) "Not in the lyrics library yet." else "Look online? Only title and artist are sent.",
+                    fontSize = 14.sp, lineHeight = 20.sp, color = GrayText, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                 Spacer(Modifier.height(18.dp))
-                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Raised).clickable {
-                    val q = android.net.Uri.encode("$title lyrics")
+                if (!online) com.abhi.musicapp.ui.components.PageButton("Look online", { com.abhi.musicapp.playback.SoundPrefs.setOnlineLyrics(ctx, true); online = true }, primary = true)
+                else com.abhi.musicapp.ui.components.PageButton("Search the web", {
+                    val q = android.net.Uri.encode("$title $artist lyrics".replace("  ", " "))
                     runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q=$q")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                }.padding(horizontal = 16.dp, vertical = 12.dp)) { Text("Search the web", fontSize = 14.sp, color = InkBlack) }
+                })
             }
-            timed.isNotEmpty() -> {
-                val current = timed.indexOfLast { it.first <= player.positionMs }.coerceAtLeast(0)
+            else -> {
+                val current = if (timed.isEmpty()) -1 else timed.indexOfLast { it.first <= (position?.invoke() ?: player.positionMs) }.coerceAtLeast(0)
                 val list = androidx.compose.foundation.lazy.rememberLazyListState()
-                androidx.compose.runtime.LaunchedEffect(current) { list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
-                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp)) {
-                    items(timed.size) { i ->
-                        val on = i == current
-                        val c by androidx.compose.animation.animateColorAsState(if (on) com.abhi.musicapp.ui.theme.Orangs else InkBlack.copy(alpha = if (i < current) 0.35f else 0.55f), label = "lyricLine")
-                        Text(timed[i].second.ifBlank { "\u2022 \u2022 \u2022" }, fontSize = if (on) 24.sp else 21.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                            color = c, lineHeight = 30.sp,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { com.abhi.musicapp.playback.PlayerManager.seekTo(timed[i].first) }.padding(vertical = 2.dp))
+                // While lines are being chosen the list stays where the reader put it.
+                if (timed.isNotEmpty()) androidx.compose.runtime.LaunchedEffect(current, picking) { if (!picking) list.animateScrollToItem((current - 2).coerceAtLeast(0)) }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(if (timed.isEmpty()) 2.dp else 12.dp)) {
+                    items(lines.size) { i ->
+                        val on = !picking && i == current; val chosen = i in picked
+                        val c by androidx.compose.animation.animateColorAsState(when { on -> Orangs; picking -> InkBlack; timed.isEmpty() -> InkBlack; else -> InkBlack.copy(alpha = if (i < current) 0.35f else 0.55f) }, label = "lyricLine")
+                        Text(lines[i].ifBlank { if (timed.isEmpty()) " " else "\u2022 \u2022 \u2022" }, fontSize = if (timed.isEmpty()) 19.sp else 22.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Medium, color = c, lineHeight = 30.sp,
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(if (chosen) com.abhi.musicapp.ui.theme.Raised else Color.Transparent)
+                                .then(if (picking && lines[i].isNotBlank()) Modifier.clickable { picked = if (chosen) picked - i else if (picked.size < 5) picked + i else picked }
+                                    else if (!picking && timed.isNotEmpty()) Modifier.clickable { (onSeek ?: { com.abhi.musicapp.playback.PlayerManager.seekTo(it) })(timed[i].first) } else Modifier)
+                                .padding(horizontal = 8.dp, vertical = 3.dp))
                     }
-                    item { Spacer(Modifier.height(160.dp)) }
+                    if (!heading && !picking) item { Text("Share some lines", fontFamily = com.abhi.musicapp.ui.theme.GeistMono, fontSize = 13.sp, color = GrayText, modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { picking = true }.padding(horizontal = 8.dp, vertical = 14.dp)) }
+                    item { Spacer(Modifier.height(if (picking) 24.dp else 160.dp)) }
                 }
-            }
-            else -> Column(Modifier.weight(1f).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                Text(text!!, fontSize = 20.sp, fontWeight = FontWeight.Medium, color = InkBlack, lineHeight = 32.sp)
-                Spacer(Modifier.height(40.dp))
+                if (picking) com.abhi.musicapp.ui.components.PageButton("Share picture", {
+                    scope.launch {
+                        val cover = com.abhi.musicapp.ui.components.ArtworkCache.load(ctx, mediaId)?.image?.asAndroidBitmap()
+                        val card = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { com.abhi.musicapp.ui.ShareCards.lyrics(picked.sorted().map { lines[it] }, title, artist, cover) }
+                        com.abhi.musicapp.ui.ShareCards.share(ctx, card, "lyrics"); picking = false; picked = emptySet()
+                    }
+                }, Modifier.fillMaxWidth().padding(bottom = 16.dp), primary = true, enabled = picked.isNotEmpty(), icon = com.abhi.musicapp.R.drawable.hi_share)
             }
         }
-    }
 }
 
 /** Timed lyric lines from LRC text ("[01:02.50]words"); empty when the text has no timestamps. */

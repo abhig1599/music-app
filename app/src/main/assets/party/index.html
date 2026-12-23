@@ -73,7 +73,7 @@
 const IN_SYNC = 10, JUMP = 150, WIDE = 60, MAX_NUDGE = 0.05, SMALL_NUDGE = 0.03, MAX_LEAD = 600;
 const $ = id => document.getElementById(id);
 let players = [$("a0"), $("a1")], cur = 0;            // cur: the element playing; the other preloads the next song
-let snap = null, offset = null, lastClock = 0, lead = 150, jumpedAt = 0, failures = 0, running = false;
+let snap = null, offset = null, lastClock = 0, lead = 80, jumpedAt = 0, lastHeard = 0, running = false;
 let delayMs = Number(localStorage.getItem("partyDelay") || 0);
 // How long this device takes to turn decoded audio into sound (speaker ~10-40 ms, Bluetooth 150-300 ms). The audio
 // element's time is the decoded position, so playback is aimed early by this much to be heard on time.
@@ -113,17 +113,19 @@ async function listen() {               // one request always open: the host ans
   let v = -1;
   while (running) {
     try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
       const r = await fetch(v < 0 ? "/now" : "/now?v=" + v, { cache: "no-store", signal: ctl.signal });
       clearTimeout(t);
-      if (r.status === 200) { snap = await r.json(); v = snap.v; failures = 0; } else { await sleep(500); }
-    } catch (e) { failures++; await sleep(300); }
+      lastHeard = now();                         // any answer (a song, or "nothing playing" between songs) is contact
+      if (r.status === 200) { snap = await r.json(); v = snap.v; } else { await sleep(300); }
+    } catch (e) { await sleep(300); }
   }
 }
 
 function tick() {
   if (!running) return;
-  if (failures >= 6) { show("Party over", "", "The party ended, or this phone left the Wi-Fi.", false); players.forEach(p => p.pause()); return setTimeout(tick, 500); }
+  const silent = now() - lastHeard;
+  if (silent > 10000) { show("Party over", "", "The party ended, or this phone left the Wi-Fi.", false); players.forEach(p => p.pause()); return setTimeout(tick, 500); }
   if (!snap || offset === null) return setTimeout(tick, 100);
   if (now() - lastClock > 15000) syncClock();
   let a = players[cur];
@@ -134,19 +136,23 @@ function tick() {
     a.currentTime = (target() + lead) / 1000; jumpedAt = now();
   }
   const pre = players[1 - cur];                   // keep the next song loading in the background
-  if (snap.nx > 0 && !holds(pre, snap.nx)) { pre.src = songUrl(snap.nx); pre.dataset.id = snap.nx; pre.load(); }
+  if (snap.nx !== -1 && !holds(pre, snap.nx)) { pre.src = songUrl(snap.nx); pre.dataset.id = snap.nx; pre.load(); }
   const t = target();
   let label = "Syncing…", inSync = false;
   if (!snap.on) { a.pause(); label = "Paused by the host"; if (Math.abs(a.currentTime * 1000 - t) > JUMP) a.currentTime = t / 1000; }
   else if (a.readyState >= 3) {
     const err = a.currentTime * 1000 - t;
-    if (jumpedAt && !a.paused && now() - jumpedAt > 400) { lead = Math.max(0, Math.min(MAX_LEAD, lead - err * 0.7)); jumpedAt = 0; }
+    // After a jump, let it settle, then learn how far off it landed before correcting again (jumping again before
+    // measuring kept landing ahead by the same amount).
+    if (jumpedAt && (a.paused || now() - jumpedAt < 500)) { if (a.paused) a.play().catch(() => {}); return setTimeout(tick, 100); }
+    if (jumpedAt) { lead = Math.max(0, Math.min(MAX_LEAD, lead - err * 0.7)); jumpedAt = 0; }
     if (Math.abs(err) >= JUMP) { a.currentTime = (t + lead) / 1000; jumpedAt = now(); a.playbackRate = snap.s; }
     else if (Math.abs(err) <= IN_SYNC) { a.playbackRate = snap.s; inSync = true; }
     else { const lim = Math.abs(err) >= WIDE ? MAX_NUDGE : SMALL_NUDGE; a.playbackRate = snap.s * (1 + Math.max(-lim, Math.min(lim, -err / 1500))); }
     if (a.paused) a.play().catch(() => {});
     label = inSync ? "In sync" : "Syncing · " + Math.round(Math.abs(err)) + " ms";
   } else if (a.paused) { a.play().catch(() => {}); }
+  if (silent > 3500) { label = "Reconnecting…"; inSync = false; }   // the host answers at least every 2 s
   show(snap.t || "Waiting for the host to play", snap.a || "", label, inSync);
   setTimeout(tick, 100);
 }
@@ -171,7 +177,7 @@ $("join").addEventListener("click", async () => {
     p.pause(); p.muted = false; p.removeAttribute("src"); p.dataset.id = "";
   }
   try { ac = new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); readOutputLatency(); setInterval(readOutputLatency, 5000); } catch (e) {}
-  running = true; await syncClock(); listen(); tick();
+  running = true; lastHeard = now(); await syncClock(); listen(); tick();
 });
 $("leave").addEventListener("click", () => {
   running = false; players.forEach(p => { p.pause(); p.removeAttribute("src"); p.dataset.id = ""; p.load(); });

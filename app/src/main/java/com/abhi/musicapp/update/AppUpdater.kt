@@ -23,7 +23,7 @@ import java.security.MessageDigest
 
 /**
  * In-app updates from this project's GitHub releases (github.com/abhig1599/music-app). Releases are the CI builds
- * tagged cand-X.Y.Z[-test.N] carrying "music-app-<tag>-debug.apk" and usually SHA256SUMS.txt. They are signed with
+ * tagged vX.Y.Z or cand-X.Y.Z[-test.N] carrying "music-app-<tag>-debug.apk" and usually SHA256SUMS.txt. They are signed with
  * the repo's fixed debug key and install as "Music App Test", so only a debug build offers them (a release build
  * would install a second app instead of updating itself).
  *
@@ -33,7 +33,7 @@ import java.security.MessageDigest
 object AppUpdater {
     sealed interface State {
         data object None : State
-        data class Available(val version: String, val apkUrl: String, val sumsUrl: String?, val bytes: Long) : State
+        data class Available(val version: String, val apkUrl: String, val sumsUrl: String?, val bytes: Long, /** What is new, a few short lines. */ val notes: List<String> = emptyList()) : State
         data class Downloading(val version: String, val fraction: Float) : State
         data class Ready(val version: String, val file: File) : State
         data class Failed(val version: String, val message: String, val retry: Available) : State
@@ -69,6 +69,10 @@ object AppUpdater {
     }
 
     private var cached: State? = null
+    internal fun offerForTest(a: State.Available) { _state.value = a }
+
+    /** The newer release, asked for right now, or null. For [UpdateJob]; blocking. */
+    internal fun newer(): State.Available? = if (!BuildConfig.DEBUG) null else runCatching { latestRelease(httpGet("https://api.github.com/repos/$REPO/releases?per_page=10")) }.getOrNull()?.takeIf { compareVersions(it.version, BuildConfig.VERSION_NAME) > 0 }
 
     /** Download the APK into the app's cache, reporting progress, then verify it against SHA256SUMS.txt when present. */
     fun download(ctx: Context) {
@@ -141,6 +145,10 @@ object AppUpdater {
     }
 }
 
+/** The points of a release's text ("- Playlists sync by themselves"), at most four. A text without points says nothing here. */
+internal fun whatsNew(body: String): List<String> = body.lines().map { it.trim() }.filter { it.startsWith("- ") || it.startsWith("* ") }
+    .map { it.drop(2).replace("**", "").replace("`", "").trim() }.filter { it.isNotEmpty() }.take(4)
+
 /** Newest release that carries a debug APK, from the GitHub releases JSON. Drafts are skipped. */
 internal fun latestRelease(json: String): AppUpdater.State.Available? {
     val arr = JSONArray(json)
@@ -159,7 +167,7 @@ internal fun latestRelease(json: String): AppUpdater.State.Available? {
             if (name == "SHA256SUMS.txt") sums = a.optString("browser_download_url")
         }
         if (apk == null) continue
-        val cand = AppUpdater.State.Available(version, apk.first, sums, apk.second)
+        val cand = AppUpdater.State.Available(version, apk.first, sums, apk.second, whatsNew(r.optString("body")))
         if (best == null || compareVersions(cand.version, best.version) > 0) best = cand
     }
     return best

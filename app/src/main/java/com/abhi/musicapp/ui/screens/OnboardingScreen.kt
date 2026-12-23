@@ -181,7 +181,7 @@ private fun PermissionsStep() {
     Column {
         SheetTitle("Permissions")
         Spacer(Modifier.height(6.dp))
-        Text("Turn on what you want. You can change these later in Settings.", fontFamily = Mono, fontSize = 12.sp, color = GrayText, lineHeight = 16.sp)
+        Text("You can change these later.", fontFamily = Mono, fontSize = 12.sp, color = GrayText, lineHeight = 16.sp)
         Spacer(Modifier.height(18.dp))
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             PermissionRow("Music and audio", "Find the songs already on your phone.", "Needed", audioGranted) {

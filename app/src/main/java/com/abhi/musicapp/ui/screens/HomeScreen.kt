@@ -71,6 +71,7 @@ import com.abhi.musicapp.playback.PlayerManager
 import com.abhi.musicapp.ui.components.FilterChip
 import com.abhi.musicapp.ui.components.IconTile
 import com.abhi.musicapp.ui.components.MiniPlayer
+import com.abhi.musicapp.ui.modeIn
 import com.abhi.musicapp.ui.pressScale
 import com.abhi.musicapp.ui.components.ScreenTitle
 import com.abhi.musicapp.ui.components.SectionHeader
@@ -96,12 +97,14 @@ fun HomeScreen(
     fixture: com.abhi.musicapp.playback.PlayerUiState? = null,
     /** Read Doc tile: documents read aloud by the reader API. */
     onOpenReadDoc: () -> Unit = {},
-    /** Spotify / YouTube buttons under Read Doc: Download Playlist with that source picked. */
-    onOpenDownloadSource: (spotify: Boolean) -> Unit = {},
+    /** Your listening tile: the listening page. */
+    onOpenListening: () -> Unit = {},
     /** Artists tab row: that artist's songs ("" = untagged). */
     onOpenArtist: (String) -> Unit = {},
     /** Party tile (top-left grid): Group play. */
     onOpenGroupPlay: () -> Unit = {},
+    /** The on / off line switch: this page is the offline side, [OnlineHome] the other. [slide] is where its mark is. */
+    onGoOnline: () -> Unit = {}, slide: () -> Float = { 0f },
     /** Render-only: supply library contents so the shipped layout (not the design fixture) renders in tests without MediaStore. */
     songsFixture: List<Song>? = null,
     /** Render-only: Figma 'Home page- update avilable' shows an orange header pill. No updater exists, so the app never sets this. */
@@ -162,7 +165,7 @@ fun HomeScreen(
                 else -> DemoData.songs
             } else when (chip) {
                 1 -> realFolders
-                2 -> remember(reload, chip) { com.abhi.musicapp.library.PlaylistStore(context).load().map { it.name to "${it.songIds.count { id -> songs.any { s -> s.id == id } }} songs" } }
+                2 -> remember(reload, chip) { com.abhi.musicapp.library.PlaylistStore(context).load().map { it.name to "${it.songIds.count { id -> com.abhi.musicapp.online.OnlineTracks.isOnline(id) || songs.any { s -> s.id == id } }} songs" } }
                 3 -> artists.map { (a, l) -> a.ifEmpty { "Unknown artist" } to "${l.size} song${if (l.size == 1) "" else "s"}" }
                 else -> emptyList()
             }
@@ -193,25 +196,26 @@ fun HomeScreen(
         item {
         Spacer(Modifier.height(46.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().height(37.dp).padding(horizontal = 26.dp),
+            modifier = Modifier.fillMaxWidth().height(37.dp).padding(start = 26.dp, end = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Playlist", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack)
             Spacer(Modifier.weight(1f))
-            // Update pill: only when GitHub has a newer build (fixtures keep the Figma frames' text).
-            if (!(designFixture && !updateAvailableFixture)) {
-                val update by com.abhi.musicapp.update.AppUpdater.state.collectAsState()
-                val shown = if (updateAvailableFixture) com.abhi.musicapp.update.AppUpdater.State.Available("0.2.0", "", null, 0L) else update
-                com.abhi.musicapp.ui.components.UpdatePill(shown,
-                    onDownload = { if (!updateAvailableFixture) com.abhi.musicapp.update.AppUpdater.download(context) },
-                    onInstall = { com.abhi.musicapp.update.AppUpdater.install(context) })
-            }
+            com.abhi.musicapp.ui.OnOffLine(false, slide, { onGoOnline() })
+        }
+        // Update pill, on a line of its own: only when GitHub has a newer build (fixtures keep the Figma frames' text).
+        if (!(designFixture && !updateAvailableFixture)) {
+            val update by com.abhi.musicapp.update.AppUpdater.state.collectAsState()
+            val shown = if (updateAvailableFixture) com.abhi.musicapp.update.AppUpdater.State.Available("0.2.0", "", null, 0L) else update
+            com.abhi.musicapp.ui.components.UpdatePill(shown,
+                onDownload = { if (!updateAvailableFixture) com.abhi.musicapp.update.AppUpdater.download(context) },
+                onInstall = { com.abhi.musicapp.update.AppUpdater.install(context) }, Modifier.padding(start = 26.dp, top = 12.dp))
         }
         Spacer(Modifier.height(26.dp))
 
         }
         item {
-        Row(Modifier.padding(horizontal = 26.dp).height(162.dp)) {
+        Row(Modifier.modeIn(0).padding(horizontal = 26.dp).height(162.dp)) {
             Box(
                 modifier = Modifier
                     .width(162.dp).fillMaxHeight()
@@ -249,7 +253,7 @@ fun HomeScreen(
             }
             Spacer(Modifier.weight(1f))
             Box(modifier = Modifier.width(147.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                ScanRays(modifier = Modifier.size(147.dp), scanning = scanning)
+                ScanRays(modifier = Modifier.size(147.dp), scanning = scanning, turn = com.abhi.musicapp.ui.LocalModeIn.current)
                 Box(
                     modifier = Modifier.size(60.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.GrayLight)
                         .clickable(enabled = !scanning) {
@@ -281,7 +285,7 @@ fun HomeScreen(
         }
         item {
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.padding(horizontal = 26.dp).height(162.dp)) {
+        Row(Modifier.modeIn(1).padding(horizontal = 26.dp).height(162.dp)) {
             Column(
                 modifier = Modifier
                     .width(162.dp).fillMaxHeight()
@@ -304,20 +308,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(17.dp))
             }
             Spacer(Modifier.weight(1f))
-            Row(
-                modifier = Modifier
-                    .width(162.dp).fillMaxHeight()
-                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp))
-                    .background(blockBg)
-                    .padding(horizontal = 12.dp, vertical = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                // His frame shows two brand-style circular buttons here; brand marks are not bundled,
-                // so generic icons stand in until his assets are exported.
-                CircleTile(com.abhi.musicapp.R.drawable.hi_spotify, "Download from Spotify", { onOpenDownloadSource(true) }, circleBg, Modifier.size(63.dp))
-                CircleTile(com.abhi.musicapp.R.drawable.hi_youtube, "Download from YouTube", { onOpenDownloadSource(false) }, circleBg, Modifier.size(63.dp))
-            }
+            ListeningTile(designFixture, blockBg, onOpenListening)
         }
         Spacer(Modifier.height(16.dp))
 
@@ -329,7 +320,7 @@ fun HomeScreen(
         val barBg = com.abhi.musicapp.ui.theme.Palette.sheet
         val barScroll = rememberScrollState()
         Box(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(46.dp).testTag("categoryBarFrame")
+            Modifier.modeIn(2).fillMaxWidth().padding(horizontal = 20.dp).height(46.dp).testTag("categoryBarFrame")
                 .clip(barShape).background(barBg)
                 .border(1.dp, com.abhi.musicapp.ui.theme.Palette.hairline, barShape),
         ) {
@@ -434,6 +425,7 @@ fun HomeScreen(
                 progress = if (playerState.durationMs > 0) playerState.positionMs.toFloat() / playerState.durationMs else 0f,
                 onOpen = onOpenPlayer,
                 onToggle = { if (!designFixture) PlayerManager.togglePlayPause() },
+                onCancel = { if (!designFixture) PlayerManager.cancel() },
             )
         }
     scanNotice?.let { msg ->
@@ -445,7 +437,7 @@ fun HomeScreen(
         ) { Text(msg, color = com.abhi.musicapp.ui.theme.OnContrast, fontSize = 15.sp, fontFamily = com.abhi.musicapp.ui.theme.GeistMono) }
     }
 
-    songActions?.let { SongActionsSheet(it) { songActions = null } }
+    songActions?.let { SongActionsSheet(it) { songActions = null; reload++ } }
     if (showSort) {
         ModalBottomSheet(
             onDismissRequest = { showSort = false },
@@ -465,7 +457,7 @@ fun HomeScreen(
 
 /** Circular icon button used inside his grey home blocks. */
 @Composable
-private fun CircleTile(
+internal fun CircleTile(
     @androidx.annotation.DrawableRes icon: Int,
     label: String,
     onClick: () -> Unit,
@@ -480,21 +472,41 @@ private fun CircleTile(
     }
 }
 
+/** This week's listening at a glance: seven bars and the time. Opens the listening page. */
+@Composable
+private fun ListeningTile(sample: Boolean, bg: androidx.compose.ui.graphics.Color, onOpen: () -> Unit) {
+    val ctx = LocalContext.current
+    var week by remember { mutableStateOf<com.abhi.musicapp.library.ListenLog.Stats?>(null) }
+    if (!sample) LaunchedEffect(Unit) { week = withContext(kotlinx.coroutines.Dispatchers.IO) { com.abhi.musicapp.library.ListenLog.stats(com.abhi.musicapp.library.ListenLog.load(ctx), com.abhi.musicapp.library.ListenLog.Range.WEEK) } }
+    val bars = if (sample) listOf(30L, 14, 38, 22, 44, 28, 18) else week?.bars?.map { it.second } ?: List(7) { 0L }
+    val top = bars.max().coerceAtLeast(1L)
+    Column(Modifier.width(162.dp).fillMaxHeight().clip(androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).background(bg)
+        .clickable(onClickLabel = "Open your listening", onClick = onOpen).padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 16.dp).testTag("listeningTile")) {
+        Text("Your listening", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = InkBlack, maxLines = 1, softWrap = false)
+        Row(Modifier.weight(1f).fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
+            bars.forEach { v -> Box(Modifier.weight(1f).fillMaxHeight((v.toFloat() / top).coerceAtLeast(0.06f)).clip(androidx.compose.foundation.shape.RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp)).background(InkBlack.copy(alpha = if (v > 0) 0.55f else 0.2f))) }
+        }
+        Text(if (sample) "01H 40M" else com.abhi.musicapp.ui.formatUsage(week?.totalMs ?: 0L), fontSize = 18.sp, fontWeight = FontWeight.Medium, color = InkBlack, fontFamily = com.abhi.musicapp.ui.theme.GeistMono, maxLines = 1)
+    }
+}
+
 /**
  * His scan dial: 12 thick rays, orange fading cluster at the upper left (decorative, not playback state).
  * While [scanning] the grey rays stay where they are and only the orange cluster travels around them (the ring is NOT rotated).
  * [phaseOverride] (0..12 ray steps) is for test renders only.
  */
 @Composable
-internal fun ScanRays(modifier: Modifier = Modifier, scanning: Boolean = false, phaseOverride: Float? = null) {
+internal fun ScanRays(modifier: Modifier = Modifier, scanning: Boolean = false, phaseOverride: Float? = null,
+    /** 0 to 1 while Home changes sides: the orange cluster goes round once. */ turn: () -> Float = { 1f }, dimColor: androidx.compose.ui.graphics.Color = com.abhi.musicapp.ui.theme.GrayLight) {
     val phase = if (phaseOverride != null) phaseOverride else if (scanning && !com.abhi.musicapp.ui.reducedMotion()) {
         val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "scan")
         val a by t.animateFloat(0f, 12f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1400, easing = androidx.compose.animation.core.LinearEasing)), label = "scanPhase")
         a
     } else 0f
     val lit = Orangs
-    val dim = com.abhi.musicapp.ui.theme.GrayLight
+    val dim = dimColor
     androidx.compose.foundation.Canvas(modifier = modifier) {
+        val phase = phase + turn().coerceIn(0f, 1f).let { if (it < 1f) it * 12f else 0f }
         val cx = size.width / 2f
         val cy = size.height / 2f
         val outer = size.minDimension / 2f

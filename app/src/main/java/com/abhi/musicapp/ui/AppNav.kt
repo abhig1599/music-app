@@ -3,6 +3,8 @@ package com.abhi.musicapp.ui
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -16,11 +18,8 @@ import com.abhi.musicapp.ui.screens.ReadNowScreen
 import com.abhi.musicapp.ui.screens.DownloadsScreen
 import com.abhi.musicapp.ui.screens.EqualiserScreen
 import com.abhi.musicapp.ui.screens.FoldersScreen
-import com.abhi.musicapp.ui.screens.HomeScreen
 import com.abhi.musicapp.ui.screens.OnboardingScreen
-import com.abhi.musicapp.ui.screens.PlayerScreen
 import com.abhi.musicapp.ui.screens.PlaylistDetailScreen
-import com.abhi.musicapp.ui.screens.SearchScreen
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings as AndroidSettings
@@ -32,8 +31,6 @@ import com.abhi.musicapp.ui.screens.ThemesScreen
 object Routes {
     const val ONBOARDING = "onboarding"
     const val HOME = "home"
-    const val PLAYER = "player"
-    const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val EQUALISER = "equaliser"
     const val THEMES = "themes"
@@ -59,15 +56,19 @@ fun AppNav() {
     val context = LocalContext.current
 
     LaunchedEffect(Unit) { PlayerManager.connect(context) }
+    /** Back to the app's four places, at [tab]. */
+    fun home(tab: com.abhi.musicapp.library.Mine.Tab) { if (tab == com.abhi.musicapp.library.Mine.Tab.NOW) com.abhi.musicapp.ui.quiet.Quiet.player = true else { com.abhi.musicapp.ui.quiet.Quiet.stack.clear(); com.abhi.musicapp.ui.quiet.Quiet.go(tab) }; if (!nav.popBackStack(Routes.HOME, false)) nav.navigate(Routes.HOME) }
+    val sleep by com.abhi.musicapp.playback.SleepTimer.state.collectAsState()
 
     val onboardingDone = context
         .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         .getBoolean(KEY_ONBOARDING_DONE, false)
 
     val route = nav.currentBackStackEntryAsState().value?.destination?.route
+    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
     androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxSize()) {
     // Sleep timer: shown at the top of every screen once set (the player draws its own in the Figma position).
-    com.abhi.musicapp.ui.screens.GlobalSleepBar(visibleHere = route != Routes.PLAYER && route != Routes.ONBOARDING, reducedMotion = reducedMotion())
+    com.abhi.musicapp.ui.screens.GlobalSleepBar(visibleHere = route != Routes.ONBOARDING && (route != Routes.HOME || sleep is com.abhi.musicapp.playback.SleepState.Exiting), reducedMotion = reducedMotion())
     NavHost(
         modifier = androidx.compose.ui.Modifier.weight(1f),
         navController = nav,
@@ -86,22 +87,9 @@ fun AppNav() {
             })
         }
         screen(Routes.HOME) {
-            HomeScreen(
-                onOpenPlayer = { nav.navigate(Routes.PLAYER) },
-                onOpenSearch = { nav.navigate(Routes.SEARCH) },
-                onOpenSettings = { nav.navigate(Routes.SETTINGS) },
-                onOpenDownloads = { nav.navigate("downloads/queue") }, // the Download button: what you have downloaded and what is in progress
-                onOpenGroupPlay = { nav.navigate(Routes.GROUP_PLAY) },
-                onOpenDownloadSource = { spotify -> nav.navigate(if (spotify) "downloads?source=spotify" else Routes.DOWNLOADS) },
-                onOpenFolders = { name -> nav.navigate(Routes.folders(name)) },
-                onOpenPlaylist = { name -> nav.navigate(Routes.playlistDetail(name)) },
-                onOpenReadDoc = { nav.navigate(Routes.READ_DOC) },
-                onOpenArtist = { name -> nav.navigate("artist?name=" + android.net.Uri.encode(name)) },
-            )
+            com.abhi.musicapp.ui.quiet.QuietShell(go = { nav.navigate(it) })
         }
-        screen(Routes.PLAYER) { PlayerScreen(onBack = { nav.popBackStack() }, onOpenEqualiser = { nav.navigate(Routes.EQUALISER) }, onOpenGroupPlay = { nav.navigate(Routes.GROUP_PLAY) }) }
-        screen(Routes.GROUP_PLAY) { com.abhi.musicapp.ui.screens.GroupPlayScreen(onBack = { nav.popBackStack() }, onChooseSong = { if (!nav.popBackStack(Routes.HOME, false)) nav.navigate(Routes.HOME) }) }
-        screen(Routes.SEARCH) { SearchScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) }) }
+        screen(Routes.GROUP_PLAY) { com.abhi.musicapp.ui.screens.GroupPlayScreen(onBack = { nav.popBackStack() }, onChooseSong = { home(com.abhi.musicapp.library.Mine.Tab.MINE) }) }
         screen(Routes.SETTINGS) {
             SettingsScreen(
                 onBack = { nav.popBackStack() },
@@ -109,12 +97,15 @@ fun AppNav() {
                     when (label) {
                         "Recycle bin" -> nav.navigate(Routes.RECYCLE)
                         "Read Now" -> nav.navigate(Routes.READ_NOW)
+                        "Sound" -> nav.navigate("sound")
+                        "Your listening" -> nav.navigate("listening")
+                        "Home server" -> nav.navigate("server")
                         "Group play" -> nav.navigate(Routes.GROUP_PLAY)
                         "Downloads" -> nav.navigate("downloads/queue")
                         "Equaliser" -> nav.navigate(Routes.EQUALISER)
                         "Theme", "Accent color" -> nav.navigate(Routes.THEMES)
                         "Set ringtone" -> nav.navigate(Routes.RINGTONE)
-                        "Google Drive backup" -> nav.navigate(Routes.BACKUP)
+                        "Backup" -> nav.navigate(Routes.BACKUP)
                         "Floating player" -> context.startActivity(
                             Intent(AndroidSettings.ACTION_MANAGE_OVERLAY_PERMISSION)
                         )
@@ -126,16 +117,20 @@ fun AppNav() {
         screen(Routes.RECYCLE) { RecycleBinScreen(onBack = { nav.popBackStack() }) }
         screen(Routes.READ_NOW) { ReadNowScreen(onBack = { nav.popBackStack() }) }
         screen("artist?name={name}", arguments = listOf(androidx.navigation.navArgument("name") { defaultValue = "" })) { entry ->
-            com.abhi.musicapp.ui.screens.ArtistScreen(entry.arguments?.getString("name").orEmpty(), onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) })
+            com.abhi.musicapp.ui.screens.ArtistScreen(entry.arguments?.getString("name").orEmpty(), onBack = { nav.popBackStack() }, onOpenPlayer = { home(com.abhi.musicapp.library.Mine.Tab.NOW) })
         }
         screen(Routes.READ_DOC) {
             com.abhi.musicapp.ui.screens.ReadDocScreen(
                 onBack = { nav.popBackStack() },
-                onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+                onOpenPlayer = { home(com.abhi.musicapp.library.Mine.Tab.NOW) },
                 onOpenSettings = { nav.navigate(Routes.READ_NOW) },
             )
         }
         screen(Routes.EQUALISER) { EqualiserScreen(onBack = { nav.popBackStack() }) }
+        screen("sound") { com.abhi.musicapp.ui.screens.SoundScreen(onBack = { nav.popBackStack() }, onHeadphones = { nav.navigate("headphones") }, onEqualiser = { nav.navigate(Routes.EQUALISER) }) }
+        screen("headphones") { com.abhi.musicapp.ui.quiet.HeadphonesPage(onBack = { nav.popBackStack() }) }
+        screen("listening") { com.abhi.musicapp.ui.screens.ListeningScreen(onBack = { nav.popBackStack() }) }
+        screen("server") { com.abhi.musicapp.ui.screens.HomeServerScreen(onBack = { nav.popBackStack() }, onOpenDiscover = { com.abhi.musicapp.ui.quiet.Quiet.open(com.abhi.musicapp.ui.quiet.Place.Server); nav.popBackStack(Routes.HOME, false) }) }
         screen(Routes.THEMES) { ThemesScreen(onBack = { nav.popBackStack() }) }
         screen(Routes.RINGTONE) {
             RingtoneMakerScreen(
@@ -150,11 +145,12 @@ fun AppNav() {
             )
         }
         screen(Routes.BACKUP) { BackupScreen(onBack = { nav.popBackStack() }) }
-        screen("downloads?source={source}", arguments = listOf(androidx.navigation.navArgument("source") { defaultValue = "youtube" })) { entry ->
-            DownloadsScreen(onBack = { nav.popBackStack() }, onOpenQueue = { nav.navigate("downloads/queue") },
-                startWithSpotify = entry.arguments?.getString("source") == "spotify")
+        screen("downloads?source={source}&link={link}", arguments = listOf(androidx.navigation.navArgument("link") { defaultValue = "" }, androidx.navigation.navArgument("source") { defaultValue = "youtube" })) { entry ->
+            DownloadsScreen(onBack = { nav.popBackStack() }, onOpenQueue = { nav.navigate("downloads/queue") { launchSingleTop = true } },
+                onOpenPlaylist = { name -> home(com.abhi.musicapp.library.Mine.Tab.MINE); com.abhi.musicapp.ui.quiet.Quiet.shelf = com.abhi.musicapp.ui.quiet.Shelf.PLAYLISTS; com.abhi.musicapp.ui.quiet.Quiet.open(com.abhi.musicapp.ui.quiet.Place.Playlist(name)) },
+                startWithSpotify = entry.arguments?.getString("source") == "spotify", startLink = entry.arguments?.getString("link").orEmpty())
         }
-        screen("downloads/queue") { com.abhi.musicapp.ui.screens.DownloadQueueScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+        screen("downloads/queue") { com.abhi.musicapp.ui.screens.DownloadQueueScreen(onBack = { nav.popBackStack() }, onOpenPlayer = { home(com.abhi.musicapp.library.Mine.Tab.NOW) },
             onAddPlaylist = { nav.navigate(Routes.DOWNLOADS) }) }
         screen(
             "folders?folder={folder}",
@@ -162,7 +158,7 @@ fun AppNav() {
         ) { entry ->
             FoldersScreen(
                 onBack = { nav.popBackStack() },
-                onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+                onOpenPlayer = { home(com.abhi.musicapp.library.Mine.Tab.NOW) },
                 initialFolder = entry.arguments?.getString("folder"),
             )
         }
@@ -170,11 +166,15 @@ fun AppNav() {
             PlaylistDetailScreen(
                 name = entry.arguments?.getString("name") ?: "Playlist",
                 onBack = { nav.popBackStack() },
-                onOpenPlayer = { nav.navigate(Routes.PLAYER) },
+                onOpenPlayer = { home(com.abhi.musicapp.library.Mine.Tab.NOW) },
             )
         }
     }
     }
+    com.abhi.musicapp.ui.quiet.FlightLayer()
+    }
+    val incoming = com.abhi.musicapp.ui.quiet.Quiet.incoming
+    androidx.compose.runtime.LaunchedEffect(incoming, route == Routes.ONBOARDING) { if (incoming != null && route != Routes.ONBOARDING) { com.abhi.musicapp.ui.quiet.Quiet.incoming = null; home(com.abhi.musicapp.library.Mine.Tab.FIND); com.abhi.musicapp.ui.quiet.Quiet.query = incoming } }
 }
 
 private val NavEase = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)

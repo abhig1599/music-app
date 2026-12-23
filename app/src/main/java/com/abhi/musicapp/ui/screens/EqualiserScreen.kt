@@ -56,22 +56,17 @@ fun EqualiserScreen(onBack: () -> Unit) {
     androidx.compose.runtime.LaunchedEffect(info) { if (info != null) com.abhi.musicapp.playback.EqEngine.apply(ctx) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = InkBlack, modifier = Modifier.clickable(onClick = onBack))
-        }
-        ScreenTitle("Equaliser")
+        com.abhi.musicapp.ui.components.PageHeader("Equaliser", onBack, Modifier.padding(horizontal = 22.dp))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(SurfaceSoft).padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 6.dp).clip(RoundedCornerShape(16.dp)).background(SurfaceSoft).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(if (info == null) "Unavailable until a song plays" else "Enabled", fontSize = 16.sp, color = if (info == null) GrayText else InkBlack, modifier = Modifier.weight(1f))
+            Text(if (info == null) "Play a song first" else "Enabled", fontSize = 16.sp, color = if (info == null) GrayText else InkBlack, modifier = Modifier.weight(1f))
             Switch(checked = enabled && info != null, onCheckedChange = { enabled = it; com.abhi.musicapp.playback.EqEngine.setEnabled(ctx, it) },
                 enabled = info != null, colors = SwitchDefaults.colors(checkedTrackColor = Orangs))
         }
         if (info == null) {
-            Text((com.abhi.musicapp.playback.EqEngine.lastError ?: "No equaliser available.") + " Play a song, then reopen this screen.",
-                fontSize = 13.sp, color = GrayText, modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
-            Text("Retry", fontSize = 14.sp, color = Orangs, modifier = Modifier.padding(horizontal = 24.dp).clickable { tick++ })
+            androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1_500); tick++ } } // ready by itself once a song plays
             return@Column
         }
         LazyRow(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
@@ -89,7 +84,7 @@ fun EqualiserScreen(onBack: () -> Unit) {
                 )
             }
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(SurfaceSoft).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp)).background(SurfaceSoft).padding(16.dp)) {
             info.centreHz.forEachIndexed { i, hz ->
                 val label = if (hz >= 1000) "%.1fkHz".format(hz / 1000f) else "${hz}Hz"
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -106,7 +101,7 @@ fun EqualiserScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text("Bands, ranges and presets come from this phone's own equaliser effect. Not yet checked by ear on hardware.",
+        Text("Uses your phone's equaliser",
             fontSize = 12.sp, color = GrayText, modifier = Modifier.padding(horizontal = 24.dp))
         Spacer(Modifier.height(16.dp))
     }

@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -50,6 +49,7 @@ object PlayerManager {
     private var pendingPlay: Pair<List<Song>, Int>? = null
 
     private var queue: List<Song> = emptyList()
+    private var appContext: Context? = null
 
     /**
      * The controller lives in this process-wide singleton, so it must be bound with the
@@ -62,6 +62,7 @@ object PlayerManager {
     fun connect(activityOrAppContext: Context) {
         if (controller != null || connecting) return
         val context = controllerContext(activityOrAppContext)
+        appContext = context
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
         connecting = true
@@ -82,28 +83,32 @@ object PlayerManager {
                         events.contains(Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED)) {
                         _queueState.value = queueSnapshot()
                     }
+                    if (events.contains(Player.EVENT_TIMELINE_CHANGED) && !restoring && queue.isNotEmpty() && queue.size == player.mediaItemCount)
+                        LastQueue.saveSongs(context, queue, player.currentMediaItemIndex)
                     pushState()
                 }
                 override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                     EqEngine.apply(context) // re-attach saved equaliser settings if the audio session changed
-                    mediaItem?.mediaId?.toLongOrNull()?.let { com.abhi.musicapp.library.PlayCounts.bump(context, it) } // "Most Played" sort
+                    if (!restoring) mediaItem?.mediaId?.toLongOrNull()?.let { com.abhi.musicapp.library.PlayCounts.bump(context, it) } // "Most Played" sort
                     // Sleep timer "play last one to end": the song finished on its own, stop before the next one is heard.
                     val finished = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                    if (finished && Session.stopHere()) c.pause()
                     if (finished && SleepTimer.isFinishingSong) {
                         c.pause()
                         SleepTimer.onSongEnded()
                     }
                 }
+                override fun onPlayerError(error: androidx.media3.common.PlaybackException) = skipBroken(context, c)
+                override fun onIsPlayingChanged(isPlaying: Boolean) { if (isPlaying) { failures = 0; Session.onAudioPlaying() } }
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED) SleepTimer.onSongEnded()
+                    if (playbackState == Player.STATE_ENDED) { SleepTimer.onSongEnded(); Session.audioEnded() }
                 }
             })
             _queueState.value = queueSnapshot()
-            pendingPlay?.let { (songs, index) ->
-                pendingPlay = null
-                playAll(songs, index)
-            }
+            val asked = pendingPlay
+            if (asked != null) { pendingPlay = null; playAll(asked.first, asked.second); runPending() }
+            else if (c.mediaItemCount == 0) restoreLast(context, c) else runPending()
             scope.launch {
                 while (isActive) {
                     pushState()
@@ -113,14 +118,52 @@ object PlayerManager {
         }, ContextCompat.getMainExecutor(context))
     }
 
+    /** True while the last session's queue is being put back: that is not a new play. */
+    private var restoring = false
+    private var failures = 0
+    private var pendingCommand: ((MediaController) -> Unit)? = null
+    private fun runPending() { val c = controller ?: return; pendingCommand?.let { pendingCommand = null; it(c) } }
+
+    /** Puts back what was playing last time, paused, so one tap on play carries on. */
+    private fun restoreLast(context: Context, c: MediaController) {
+        scope.launch {
+            val saved = kotlinx.coroutines.withContext(Dispatchers.IO) { LastQueue.load(context) }
+            if (saved != null && c.mediaItemCount == 0) {
+                restoring = true
+                queue = saved.songs
+                c.setMediaItems(saved.songs.map { itemOf(it) }, saved.index, saved.positionMs)
+                // A song on the phone is made ready now; an online one waits for play, so opening the app uses no data.
+                if (saved.songs[saved.index].id >= 0) c.prepare()
+                launch { delay(1_000); restoring = false }
+            }
+            runPending()
+        }
+    }
+
+    /** Runs a widget button now, connecting to the player (and bringing back the last queue) first when needed. */
+    fun command(context: Context, action: (MediaController) -> Unit) {
+        val c = controller
+        if (c != null) action(c) else { pendingCommand = action; connect(context) }
+    }
+
+    /** A song that can't be played (no internet, file gone) is skipped with a short note; three in a row stops trying. */
+    private fun skipBroken(context: Context, c: MediaController) {
+        val online = com.abhi.musicapp.online.OnlineTracks.isOnline(c.currentMediaItem?.mediaId?.toLongOrNull() ?: 0L)
+        val name = c.currentMediaItem?.mediaMetadata?.title ?: "this song"
+        val next = c.hasNextMediaItem() && ++failures < 3
+        android.widget.Toast.makeText(context, if (online) "Can't play $name. Check your internet." else "Can't play $name.", android.widget.Toast.LENGTH_SHORT).show()
+        if (next) { c.seekToNextMediaItem(); c.prepare(); c.play() } else { failures = 0; c.pause() }
+    }
+
     fun playAll(songs: List<Song>, startIndex: Int) {
         if (songs.isEmpty()) return
+        Session.onPlayAll()
         val c = controller
         if (c == null) {
             pendingPlay = songs.toList() to startIndex
             return
         }
-        queue = songs
+        queue = songs; restoring = false; failures = 0
         c.setMediaItems(
             songs.map { itemOf(it) },
             startIndex.coerceIn(0, (songs.size - 1).coerceAtLeast(0)),
@@ -176,22 +219,12 @@ object PlayerManager {
         } else if (c.playWhenReady) {
             c.pause()
         } else {
+            if (c.playbackState == Player.STATE_IDLE) c.prepare()
             c.play()
         }
     }
 
-    private fun itemOf(s: Song): MediaItem = MediaItem.Builder()
-        .setUri(s.uri)
-        .setMediaId(s.id.toString())
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(s.title)
-                .setArtist(s.artist)
-                .setAlbumTitle(s.album.ifEmpty { null })
-                .setTrackNumber(if (s.track > 0) s.track else null)
-                .build()
-        )
-        .build()
+    private fun itemOf(s: Song): MediaItem = mediaItemOf(s)
 
     /** Shuffle on/off and repeat mode (Player.REPEAT_MODE_OFF / ALL / ONE), for the Queue's controls. */
     data class Modes(val shuffle: Boolean = false, val repeat: Int = Player.REPEAT_MODE_OFF)
@@ -276,6 +309,24 @@ object PlayerManager {
         c.seekTo(window, 0L); c.play()
     }
 
+    /** The song loaded this moment ([state] follows up to half a second later). -1 when there is none. */
+    fun nowId(): Long = controller?.currentMediaItem?.mediaId?.toLongOrNull() ?: pendingPlay?.let { (l, i) -> l.getOrNull(i)?.id } ?: -1L
+
+    fun hasNext() = controller?.hasNextMediaItem() == true
+    /** True when "previous" would only start the first song again. */
+    fun atStart() = controller?.let { !it.hasPreviousMediaItem() && it.currentPosition < 4_000 } ?: true
+    /** The songs loaded, in the order they play. */
+    fun songsInOrder(): List<Song> { val byId = queue.associateBy { it.id }; return queueSnapshot().first.mapNotNull { (id, _, _) -> id.toLongOrNull()?.let { byId[it] } } }
+    /** Takes everything after the current song out of the player and returns it in play order. */
+    fun cutAfterCurrent(): List<Song> {
+        val c = controller ?: return emptyList(); val (rows, at) = queueSnapshot(); val rest = songsInOrder().drop(at + 1); val keep = songsInOrder().take(at + 1)
+        if (rows.isEmpty() || rest.isEmpty()) return emptyList()
+        if (c.shuffleModeEnabled) { val gone = rest.map { it.id.toString() }.toSet(); for (i in c.mediaItemCount - 1 downTo 0) if (i != c.currentMediaItemIndex && c.getMediaItemAt(i).mediaId in gone) c.removeMediaItem(i) }
+        else c.removeMediaItems(c.currentMediaItemIndex + 1, c.mediaItemCount)
+        queue = keep
+        return rest
+    }
+
     fun next() = controller?.seekToNextMediaItem()
     fun previous() = controller?.seekToPreviousMediaItem()
 
@@ -293,7 +344,8 @@ object PlayerManager {
     fun liveSnapshot(): com.abhi.musicapp.party.PartySnapshot? {
         // The service's own player is in this process: read it directly. The MediaController only gets position updates
         // now and then and estimates in between, which drifted hundreds of ms around play, pause and skip.
-        val c: Player = PlaybackService.exo ?: controller ?: return null
+        // During a crossfade/AutoMix the fading-in song leads (guests switch to it as the host's fade starts).
+        val c: Player = PlaybackService.crossfader?.partySource ?: PlaybackService.exo ?: controller ?: return null
         val item = c.currentMediaItem ?: return null
         val id = item.mediaId.toLongOrNull() ?: return null
         val md = item.mediaMetadata
@@ -308,6 +360,15 @@ object PlayerManager {
 
     /** Stop this phone's own player (a Group play guest hears the host's song instead). */
     fun pause() { controller?.pause() }
+
+    /** Stops the music and closes the mini player. The queue is forgotten, so it doesn't come back on the next start. */
+    fun cancel() {
+        val c = controller ?: return
+        queue = emptyList(); pendingPlay = null; failures = 0
+        c.stop(); c.clearMediaItems()
+        appContext?.let { LastQueue.forget(it) }
+        pushState()
+    }
 
     private fun pushState() {
         val c = controller ?: return

@@ -38,6 +38,9 @@ ICONS = {
     "read_doc": "ai-voice",
     "spotify": "spotify",
     "youtube": "youtube",
+    "apple": "apple-music",
+    "video": "video-01",
+    "video_off": "video-off",
     # player
     "more": "more-vertical",
     "previous": "previous",
@@ -77,6 +80,17 @@ ICONS = {
     "alert": "alert-circle",
     "pause": "pause",
     "link": "link-01",
+    # discover, listening, sound, backup
+    "discover": "discover-circle",
+    "podcast": "podcast",
+    "server": "server-stack-01",
+    "heart": "favourite",
+    "chart": "chart-histogram",
+    "backup": "database-restore",
+    "edit": "edit-02",
+    "sound": "voice",
+    "album": "cd",
+    "play": "play",
 }
 
 API = "https://api.iconify.design/hugeicons.json?icons="

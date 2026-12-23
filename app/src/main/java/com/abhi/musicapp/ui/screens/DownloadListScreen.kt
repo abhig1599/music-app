@@ -116,29 +116,23 @@ fun DownloadQueueScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onAddPlayl
         "Failed" to jobs.filter { it.status == S.FAILED },
     )
     val shown = tabs[tab].second
-    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = 41.dp, bottom = 32.dp),
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 22.dp, end = 22.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             Column {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Raised).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                    Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_back), "Back", tint = InkBlack, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.height(24.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Downloads", fontSize = 28.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = InkBlack, modifier = Modifier.weight(1f))
+                com.abhi.musicapp.ui.components.PageHeader("Downloads", onBack) {
                     val busy = jobs.any { it.status == S.PENDING || it.status == S.DOWNLOADING }
                     if (busy || paused) Text(if (paused) "Resume all" else "Pause all", fontFamily = GeistMono, fontSize = 14.sp, color = InkBlack,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(com.abhi.musicapp.ui.theme.Panel)
                             .clickable { if (paused) com.abhi.musicapp.download.DownloadCenter.resumeAll(ctx) else com.abhi.musicapp.download.DownloadCenter.pauseAll(ctx) }
                             .padding(horizontal = 10.dp, vertical = 8.dp).testTag("pauseAll"))
                 }
-                Spacer(Modifier.height(12.dp))
                 // Start a new download from here too.
                 Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(10.dp)).background(com.abhi.musicapp.ui.theme.Orangs).clickable(onClick = onAddPlaylist)
                     .testTag("addPlaylistLink"), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     Icon(androidx.compose.ui.res.painterResource(com.abhi.musicapp.R.drawable.hi_link), null, tint = com.abhi.musicapp.ui.theme.OnAccent, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Download a playlist", fontFamily = GeistMono, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = com.abhi.musicapp.ui.theme.OnAccent)
+                    Text("Add a link", fontFamily = GeistMono, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, color = com.abhi.musicapp.ui.theme.OnAccent)
                 }
                 Spacer(Modifier.height(16.dp))
                 Row(Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -150,7 +144,7 @@ fun DownloadQueueScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onAddPlayl
             }
         }
         if (shown.isEmpty()) item {
-            Text(if (jobs.isEmpty()) "Nothing downloaded yet. Add a YouTube playlist link on the Download Playlist page." else "Nothing here.",
+            Text(if (jobs.isEmpty()) "Nothing downloaded yet." else "Nothing here.",
                 fontFamily = GeistMono, fontSize = 12.sp, color = GrayText, modifier = Modifier.padding(top = 8.dp))
         }
         items(shown.size, key = { shown[it].trackId }) { i ->
@@ -173,7 +167,7 @@ fun DownloadQueueScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit, onAddPlayl
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(j.title, fontSize = 15.sp, color = InkBlack, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                    Text(if (j.status == S.FAILED) (j.error ?: "Failed") + " · tap to retry" else j.playlist, fontFamily = GeistMono, fontSize = 11.sp,
+                    Text(if (j.status == S.FAILED) (j.error ?: "Failed") + " · tap to retry" else if (j.status == S.DOWNLOADING) (if (j.progress <= 0f) "starting" else "${(j.progress * 100).toInt()}%" + (j.leftSec?.let { ", " + com.abhi.musicapp.ui.quiet.timeLeft(it) } ?: "")) else j.playlist, fontFamily = GeistMono, fontSize = 11.sp,
                         color = if (j.status == S.FAILED) androidx.compose.ui.graphics.Color(0xFFE5484D) else GrayText, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 JobState(j)

@@ -2,4 +2,6 @@
 <!-- In-app updates: the downloaded APK lives in cache/updates and is shared with the system installer only. -->
 <paths>
     <cache-path name="updates" path="updates/" />
+    <!-- Pictures made to be shared: lyrics cards and the listening recap. -->
+    <cache-path name="cards" path="cards/" />
 </paths>

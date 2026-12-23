@@ -33,7 +33,7 @@ object PartyGuest {
     sealed interface State {
         data object Idle : State
         data class Joining(val room: Room) : State
-        data class Joined(val room: Room, val title: String, val artist: String, val playing: Boolean, val offByMs: Long?) : State
+        data class Joined(val room: Room, val title: String, val artist: String, val playing: Boolean, val offByMs: Long?, val reconnecting: Boolean = false) : State
         data class Lost(val room: Room, val message: String) : State
     }
 
@@ -110,6 +110,9 @@ object PartyGuest {
         val exo = ExoPlayer.Builder(app).build().apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
             setWakeMode(C.WAKE_MODE_NETWORK)
+            // Never run on into the next song alone: the host says when to switch (it may crossfade, skip or AutoMix).
+            // Running ahead and being pulled back to the old song caused the flicker at the end of songs.
+            pauseAtEndOfMediaItems = true
         }
         player = exo
         wifiLock = runCatching {
@@ -120,17 +123,23 @@ object PartyGuest {
         session = scope.launch {
             // Listener: one request always open; the host answers the moment the song, play/pause or position changes.
             val latest = MutableStateFlow<PartySnapshot?>(null)
-            var failures = 0
+            // Last time the host answered at all (with a song or with "nothing playing"): only silence from the host
+            // counts as trouble, and only for long enough to mean it.
+            var lastHeard = SystemClock.elapsedRealtime()
             launch(Dispatchers.IO) {
                 var version = -1L
                 while (isActive) {
-                    val s = get(if (version < 0) "$base/now" else "$base/now?v=$version", readTimeoutMs = 10_000)?.let { PartySnapshot.fromJson(it) }
-                    if (s == null) { failures++; delay(300) } else { failures = 0; version = s.version; latest.value = s }
+                    val (code, body) = getWithCode(if (version < 0) "$base/now" else "$base/now?v=$version", readTimeoutMs = 4_000)
+                    when (code) {
+                        200 -> PartySnapshot.fromJson(body.orEmpty())?.let { version = it.version; latest.value = it; lastHeard = SystemClock.elapsedRealtime() }
+                        204 -> { lastHeard = SystemClock.elapsedRealtime(); delay(300) } // host is between songs: not a problem
+                        else -> delay(300)
+                    }
                 }
             }
             var offset: Long? = null
             var lastClockSync = 0L
-            var lead = 120L            // how far ahead a jump aims; learned from how late jumps land on this phone
+            var lead = 80L             // how far ahead a jump aims; learned from how late jumps land on this phone
             var jumpedAt = 0L          // when the last jump was made (its landing is measured once playback settles)
             var lastPlaying = false
             while (isActive) {
@@ -140,7 +149,9 @@ object PartyGuest {
                     val samples = withContext(Dispatchers.IO) { (1..7).mapNotNull { ping(base) } }
                     PartySync.clockOffset(samples)?.let { offset = it; lastClockSync = now }
                 }
-                if (failures >= 6) { _state.value = State.Lost(room, "The party ended, or this phone left its Wi-Fi."); exo.pause() }
+                val silentMs = SystemClock.elapsedRealtime() - lastHeard
+                val reconnecting = silentMs > 3_500 // the host answers at least every 2 s
+                if (silentMs > 10_000) { _state.value = State.Lost(room, "The party ended, or this phone left its Wi-Fi."); exo.pause(); delay(500); continue }
                 val s = latest.value
                 val off = offset
                 if (s != null && off != null) {
@@ -155,7 +166,7 @@ object PartyGuest {
                     }
                     val idx = exo.currentMediaItemIndex
                     if (idx > 0) repeat(idx) { exo.removeMediaItem(0) } // finished songs leave the queue
-                    if (s.nextTrackId > 0 && s.nextTrackId != s.trackId) {
+                    if (s.nextTrackId != -1L && s.nextTrackId != s.trackId) {
                         val nextItem = if (exo.mediaItemCount > 1) exo.getMediaItemAt(1) else null
                         if (nextItem?.mediaId != s.nextTrackId.toString()) {
                             while (exo.mediaItemCount > 1) exo.removeMediaItem(1)
@@ -170,11 +181,11 @@ object PartyGuest {
                             if (kotlin.math.abs(exo.currentPosition - target) > PartySync.JUMP_MS) exo.seekTo(target)
                         } else {
                             offBy = exo.currentPosition - target
-                            // Learn the landing: 400 ms after a jump, how far off did it land? Aim the next jump by that.
-                            if (jumpedAt > 0 && exo.isPlaying && SystemClock.elapsedRealtime() - jumpedAt > 400) {
-                                lead = PartySync.nextLead(lead, offBy); jumpedAt = 0
-                            }
-                            when (val a = PartySync.correction(exo.currentPosition, target, s.speed)) {
+                            // After a jump: let it settle (500 ms playing), learn how far off it landed, and only then
+                            // correct again. Jumping again before measuring kept landing off by the same amount.
+                            val settling = jumpedAt > 0 && (!exo.isPlaying || SystemClock.elapsedRealtime() - jumpedAt < 500)
+                            if (jumpedAt > 0 && !settling) { lead = PartySync.nextLead(lead, offBy); jumpedAt = 0 }
+                            if (!settling) when (val a = PartySync.correction(exo.currentPosition, target, s.speed)) {
                                 is SyncAction.Jump -> { exo.seekTo(a.positionMs + lead); jumpedAt = SystemClock.elapsedRealtime() }
                                 is SyncAction.Nudge -> if (exo.playbackParameters.speed != a.speed) exo.playbackParameters = PlaybackParameters(a.speed)
                                 SyncAction.None -> {}
@@ -185,7 +196,7 @@ object PartyGuest {
                         exo.prepare()
                     }
                     if (lastPlaying != s.playing) { lastPlaying = s.playing; if (!s.playing) exo.pause() } // pause at once
-                    if (failures < 6) _state.value = State.Joined(room, s.title, s.artist, s.playing, offBy)
+                    _state.value = State.Joined(room, s.title, s.artist, s.playing, offBy, reconnecting)
                 }
                 delay(100)
             }
@@ -206,6 +217,14 @@ object PartyGuest {
         val host = get("$base/clock")?.trim()?.toLong() ?: return null
         ClockSample(sent, host, SystemClock.elapsedRealtime())
     }.getOrNull()
+
+    /** HTTP status and body; status -1 when the host could not be reached. */
+    private fun getWithCode(url: String, readTimeoutMs: Int): Pair<Int, String?> = runCatching {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.connectTimeout = 1500; c.readTimeout = readTimeoutMs; c.useCaches = false
+        c.setRequestProperty("X-Party-Name", android.os.Build.MODEL)
+        try { val code = c.responseCode; code to (if (code == 200) c.inputStream.bufferedReader().readText() else null) } finally { c.disconnect() }
+    }.getOrDefault(-1 to null)
 
     private fun get(url: String, readTimeoutMs: Int = 1500): String? = runCatching {
         val c = URL(url).openConnection() as HttpURLConnection

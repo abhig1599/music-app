@@ -36,6 +36,12 @@ interface DownloadEngine {
     companion object {
         /** The engine in use. Swap this one line to change the implementation. */
         val current: DownloadEngine get() = YtDlpEngine
+
+        /** The YouTube page of a song known by name only. */
+        suspend fun findVideo(ctx: Context, title: String, artist: String, durationSec: Int): String = YtDlpEngine.find(ctx, title, artist, durationSec)
+        suspend fun related(ctx: Context, video: String, n: Int): List<RemoteTrack> = YtDlpEngine.mix(ctx, video, n)
+        /** The engine for one queued song: a plain web address is fetched directly, everything else goes to [current]. */
+        fun of(url: String): DownloadEngine = if (DirectEngine.handles(url)) DirectEngine else current
     }
 }
 

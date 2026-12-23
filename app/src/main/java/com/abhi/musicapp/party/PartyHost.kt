@@ -59,6 +59,8 @@ object PartyHost {
     private var nsdListener: NsdManager.RegistrationListener? = null
     private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
     @Volatile private var latest: PartySnapshot? = null
+    /** The snapshot guests last received as a change (their prediction starts from it). */
+    @Volatile private var lastSent: PartySnapshot? = null
     @Volatile private var previousTrack: Long = -1
     private val seen = ConcurrentHashMap<String, Long>()
     private val names = ConcurrentHashMap<String, String>()
@@ -84,11 +86,15 @@ object PartyHost {
                 val prev = latest
                 if (raw != null && prev?.trackId != raw.trackId) previousTrack = prev?.trackId ?: -1
                 latest = raw?.let { s ->
-                    val jumped = prev != null && prev.trackId == s.trackId && s.playing && prev.playing &&
-                        kotlin.math.abs(s.positionMs - (prev.positionMs + ((s.hostClockMs - prev.hostClockMs) * s.speed).toLong())) > 400
+                    // Where guests think the song is (last sent position, run forward at the sent speed) vs where it is.
+                    // Over 40 ms apart (a seek, or AutoMix easing the tempo after a mix) -> send a fresh position.
+                    val sent = lastSent
+                    val drift = sent != null && sent.trackId == s.trackId && s.playing && sent.playing &&
+                        kotlin.math.abs(s.positionMs - (sent.positionMs + ((s.hostClockMs - sent.hostClockMs) * sent.speed).toLong())) > 40
+                    val jumped = drift
                     val changed = prev == null || prev.trackId != s.trackId || prev.playing != s.playing || prev.nextTrackId != s.nextTrackId ||
                         prev.speed != s.speed || jumped || (!s.playing && kotlin.math.abs(prev.positionMs - s.positionMs) > 400)
-                    s.copy(version = (prev?.version ?: 0) + if (changed) 1 else 0)
+                    s.copy(version = (prev?.version ?: 0) + if (changed) 1 else 0).also { if (changed || lastSent == null) lastSent = it }
                 }
                 val now = SystemClock.elapsedRealtime()
                 val here = seen.filterValues { now - it < 6_000 }.keys
@@ -110,7 +116,7 @@ object PartyHost {
         runCatching { server?.close() }; server = null
         runCatching { nsdListener?.let { nsd?.unregisterService(it) } }; nsdListener = null
         runCatching { wifiLock?.release() }; wifiLock = null
-        seen.clear(); names.clear(); latest = null
+        seen.clear(); names.clear(); latest = null; lastSent = null
         _state.value = State()
     }
 
@@ -149,8 +155,9 @@ object PartyHost {
             path == "/now" || path.startsWith("/now?") -> {
                 val since = Regex("""[?&]v=(\d+)""").find(path)?.groupValues?.get(1)?.toLongOrNull()
                 if (since != null) {
-                    // Hold the request until the version moves on (or 8 s pass, so connections stay fresh).
-                    val until = SystemClock.elapsedRealtime() + 8_000
+                    // Hold the request until the version moves on, or 2 s pass: guests hear from the host at least every 2 s,
+                    // so a longer silence really means a problem.
+                    val until = SystemClock.elapsedRealtime() + 2_000
                     while (latest?.version == since && SystemClock.elapsedRealtime() < until && server?.isClosed == false) Thread.sleep(10)
                 }
                 latest?.let { text(out, it.toJson(), "application/json") } ?: status(out, 204, "No Content")
@@ -166,7 +173,28 @@ object PartyHost {
         out.flush()
     }
 
+    /**
+     * An online song at the party: this phone fetches it and passes it on, so guests need no internet and never see the
+     * address (a home server's address carries the login).
+     */
+    private fun relaySong(out: OutputStream, t: com.abhi.musicapp.online.OnlineTrack, range: String?) {
+        val c = com.abhi.musicapp.online.Net.open(t.streamUrl, range)
+        try {
+            val ok = c.responseCode
+            if (ok != 200 && ok != 206) return status(out, 404, "Not Found")
+            out.write(buildString {
+                append(if (ok == 206) "HTTP/1.1 206 Partial Content\r\n" else "HTTP/1.1 200 OK\r\n")
+                append("Content-Type: ${c.contentType ?: "audio/mpeg"}\r\nAccept-Ranges: bytes\r\n")
+                if (c.contentLengthLong >= 0) append("Content-Length: ${c.contentLengthLong}\r\n")
+                c.getHeaderField("Content-Range")?.let { append("Content-Range: $it\r\n") }
+                append("Connection: close\r\n\r\n")
+            }.toByteArray(Charsets.ISO_8859_1))
+            c.inputStream.use { it.copyTo(out, 64 * 1024) }
+        } finally { c.disconnect() }
+    }
+
     private fun serveSong(out: OutputStream, id: Long, range: String?) {
+        com.abhi.musicapp.online.OnlineTracks.get(id)?.let { return relaySong(out, it, range) }
         val uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id)
         val mime = app.contentResolver.getType(uri) ?: "audio/mpeg"
         val afd = app.contentResolver.openAssetFileDescriptor(uri, "r") ?: return status(out, 404, "Not Found")

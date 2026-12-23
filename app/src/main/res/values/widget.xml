@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="w_card">#FFFFFFFF</color>
+    <color name="w_panel">#FFF0EEE6</color>
+    <color name="w_ink">#FF141413</color>
+    <color name="w_muted">#FF73726C</color>
+    <color name="w_accent">#FFFF6603</color>
+    <color name="w_on_accent">#FF1E1E1E</color>
+</resources>

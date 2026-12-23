@@ -65,16 +65,8 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
     // Card heights read: play time 82, permission 166, updates 221, collapsed visibility 58,
     // expanded visibility 441, Read Now 58, Recycle Bin 58. Inner text sizes/fonts are ESTIMATES.
     val mono = com.abhi.musicapp.ui.theme.GeistMono
-    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 17.dp)) {
-        Spacer(Modifier.height(41.dp))
-        Box(
-            Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(com.abhi.musicapp.ui.theme.Palette.raised)
-                .clickable(onClick = onBack),
-            contentAlignment = Alignment.Center,
-        ) { Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = InkBlack, modifier = Modifier.size(20.dp)) }
-        Spacer(Modifier.height(24.dp))
-        Text("Settings", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack, modifier = Modifier.height(37.dp))
-        Spacer(Modifier.height(24.dp))
+    Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp)) {
+        com.abhi.musicapp.ui.components.PageHeader("Settings", onBack)
 
         FigmaCard(Modifier.heightIn(min = 82.dp)) {
             // Play Time: real time spent in the app, for today / this week / this month / all time (dropdown on the right).
@@ -154,9 +146,9 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
             val audioOn = if (fixture) true else tick.let { com.abhi.musicapp.library.LibraryRepository.hasAudioPermission(ctx) }
             val notifOn = if (fixture) false else tick.let { com.abhi.musicapp.library.LibraryRepository.hasNotificationPermission(ctx) }
             val open: (() -> Unit)? = if (fixture) null else ({ com.abhi.musicapp.library.LibraryRepository.openAppSettings(ctx) })
-            ToggleRow("Music and audio", if (fixture) "Needed to read your songs" else "Needed to read your songs. Tap to open system settings", audioOn, open)
+            ToggleRow("Music and audio", if (fixture) "Needed to read your songs" else "Needed to read your songs", audioOn, open)
             Spacer(Modifier.height(13.dp))
-            ToggleRow("Notifications", if (fixture) "Playback controls in the shade" else "Notification permission. Tap to open system settings", notifOn, open)
+            ToggleRow("Notifications", if (fixture) "Playback controls in the shade" else "Playback controls", notifOn, open)
         }
         Spacer(Modifier.height(6.dp))
         AccordionCard("Check for updates", startExpanded) {
@@ -198,7 +190,7 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                     "Tunes" to ".../DCIM/Audio/Tunes", "Call Recording" to ".../DCIM/Audio/Recording",
                     "Y-music" to ".../DCIM/Audio/Y-music")
                 if (!fixture && realFolders.isEmpty()) Text(
-                    if (!com.abhi.musicapp.library.LibraryRepository.hasAudioPermission(vctx)) "Music permission is off, so folders can't be listed. Use the Permission card above."
+                    if (!com.abhi.musicapp.library.LibraryRepository.hasAudioPermission(vctx)) "Allow music access above."
                     else "No music folders found on this device.", fontSize = 12.sp, color = GrayText)
                 val visibleFolders = if (fixture) sample else realFolders
                 val vstore = androidx.compose.runtime.remember { com.abhi.musicapp.library.VisibilityStore(vctx) }
@@ -231,7 +223,7 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
                         }
                     }
                 }
-                if (!fixture && visibleFolders.isNotEmpty()) Text("Checked folders are shown. Unchecking hides a folder's songs in this app only. No files are changed or deleted.", fontSize = 11.sp, color = GrayText, fontFamily = mono)
+                if (!fixture && visibleFolders.isNotEmpty()) Text("Unchecked folders are hidden here only.", fontSize = 11.sp, color = GrayText, fontFamily = mono)
                 Spacer(Modifier.height(13.dp))
                 // Figma shows two Save buttons (first disabled-looking, second enabled-looking). Visual only, no save logic.
                 // Design fixture only: the shipped state has no hide/show logic, so it draws no Save buttons.
@@ -271,9 +263,9 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
             }
             Spacer(Modifier.height(12.dp))
             Text(when (style) {
-                0 -> "Songs play one after another with no transition."
-                1 -> "The current song fades out while the next one fades in."
-                else -> "Songs blend at a musical moment, matching tempo when they're close. Albums played in order stay gapless."
+                0 -> "One after another."
+                1 -> "Songs fade into each other."
+                else -> "Blends songs on the beat."
             }, fontFamily = mono, fontSize = 12.sp, color = GrayText)
             if (style == 1) {
                 Spacer(Modifier.height(12.dp))
@@ -291,14 +283,8 @@ fun SettingsScreen(onBack: () -> Unit, onRowClick: (String) -> Unit = {}, fixtur
             Spacer(Modifier.height(10.dp))
         }
         Spacer(Modifier.height(6.dp))
-        NavCard("Group play") { onRowClick("Group play") }
-        Spacer(Modifier.height(6.dp))
-        NavCard("Downloads") { onRowClick("Downloads") }
-        Spacer(Modifier.height(6.dp))
-        NavCard("Read Now") { onRowClick("Read Now") }
-        Spacer(Modifier.height(6.dp))
-        NavCard("Recycle Bin") { onRowClick("Recycle bin") }
-        Spacer(Modifier.height(6.dp))
+        // Sound, party, downloads, backup and the other tools live in More, each with its state beside it.
+        if (fixture) { NavCard("Read Now") { onRowClick("Read Now") }; Spacer(Modifier.height(6.dp)); NavCard("Recycle Bin") { onRowClick("Recycle bin") }; Spacer(Modifier.height(6.dp)) }
         AboutCard(startExpanded)
 
         Spacer(Modifier.height(24.dp))

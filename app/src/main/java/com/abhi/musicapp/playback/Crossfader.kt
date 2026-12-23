@@ -107,6 +107,12 @@ class Crossfader(
     @Volatile var muted = false
         private set
 
+    /**
+     * The player Group play guests should follow: the incoming song from the moment its fade-in starts (it is the song
+     * everyone is moving to, at its own position and AutoMix tempo), otherwise the playing one. Main thread only.
+     */
+    val partySource: ExoPlayer get() = incoming?.takeIf { rampStart != 0L && it.playWhenReady } ?: main
+
     private class Restore(val from: Float, val to: Float, val start: Long, var last: Float)
     private class TrimRestore(val from: Float, val start: Long)
 
@@ -290,7 +296,8 @@ class Crossfader(
             ArmDecision(f, ((mix.outEndMs - main.currentPosition) / sp.toDouble()).toLong())
         } else decideArm(dur, main.currentPosition, speed, phase, seconds(ctx)*1000L) ?: return
         phasePlan = phase; phaseTimerArmed = false; phaseSpeed = speed
-        mixPlan = mix; inGain = mix?.inGain ?: 1f; trimNow = 1f; trimRestore = null
+        mixPlan = mix; inGain = if (SoundProcessor.evenVolume) 1f else mix?.inGain ?: 1f; // Even volume already matches the two songs
+        trimNow = 1f; trimRestore = null
         fadeMs = decision.fadeMs; nudge = mix?.incomingSpeed ?: phase?.incomingSpeedRatio ?: 1f; toIndex = next
         val now = SystemClock.uptimeMillis()
         deadlineMs = now + decision.deadlineAfterMs

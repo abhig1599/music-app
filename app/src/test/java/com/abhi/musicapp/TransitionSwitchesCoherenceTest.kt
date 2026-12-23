@@ -27,13 +27,13 @@ class TransitionSwitchesCoherenceTest {
     @Test fun oneStyleAtATime() {
         rule.setContent { MusicAppTheme { SettingsScreen(onBack = {}, fixture = true, startExpanded = true) } }
         rule.waitForIdle()
-        rule.onNode(hasText("Songs play one after another with no transition.")).assertExists()
+        rule.onNode(hasText("One after another.")).assertExists()
         rule.onNode(hasText("Crossfade duration")).assertDoesNotExist()
         pick("Crossfade"); rule.waitForIdle()
-        rule.onNode(hasText("The current song fades out while the next one fades in.")).assertExists()
+        rule.onNode(hasText("Songs fade into each other.")).assertExists()
         rule.onNode(hasText("Crossfade duration")).assertExists()
         pick("AutoMix"); rule.waitForIdle()
-        rule.onNode(hasText("Albums played in order stay gapless", substring = true)).assertExists()
+        rule.onNode(hasText("Blends songs on the beat", substring = true)).assertExists()
         rule.onNode(hasText("Crossfade duration")).assertDoesNotExist() // the slider belongs to Crossfade only
     }
 }

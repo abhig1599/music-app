@@ -95,16 +95,8 @@ fun GroupPlayScreen(onBack: () -> Unit, fixture: GroupPlayFixture = GroupPlayFix
     DisposableEffect(Unit) { view.keepScreenOn = true; onDispose { view.keepScreenOn = false } }
     if (live) androidx.compose.runtime.LaunchedEffect(Unit) { PartyGuest.loadDelay(ctx) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 41.dp, bottom = 32.dp)) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(Raised).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.hi_back), "Back", tint = InkBlack, modifier = Modifier.size(20.dp))
-        }
-        Spacer(Modifier.height(24.dp))
-        Text("Group play", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack)
-        Spacer(Modifier.height(6.dp))
-        Text("One song, every phone, in sync. Each phone plays through its own buds, speaker or headphones.",
-            fontSize = 14.sp, color = GrayText)
-        Spacer(Modifier.height(20.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 32.dp)) {
+        com.abhi.musicapp.ui.components.PageHeader("Party", onBack)
 
         when {
             fixture == GroupPlayFixture.Host || fixture == GroupPlayFixture.HostEmpty || host.live -> HostCard(
@@ -202,11 +194,11 @@ private fun StartCard(rooms: List<PartyGuest.Room>, onHost: () -> Unit, onJoin: 
                 Text("Join", fontFamily = GeistMono, fontSize = 14.sp, color = InkBlack)
             }
         }
-        if (bad) Text("Type it exactly as the host's phone shows it, like 192.168.1.5:41234.", fontFamily = GeistMono, fontSize = 11.sp,
+        if (bad) Text("As shown on the host's phone", fontFamily = GeistMono, fontSize = 11.sp,
             color = androidx.compose.ui.graphics.Color(0xFFE5484D), modifier = Modifier.padding(top = 6.dp))
     }
     Spacer(Modifier.height(24.dp))
-    Text("Every phone needs Just Music and the same Wi-Fi. No Wi-Fi? The host turns on their hotspot and friends connect to it.",
+    Text("Same Wi-Fi or hotspot for everyone.",
         fontFamily = GeistMono, fontSize = 11.sp, color = GrayText)
 }
 
@@ -267,7 +259,7 @@ private fun HostCard(address: String?, listeners: Int, names: List<String>, nowP
             PrimaryWide("Choose a song", onChooseSong, "chooseSong")
         }
         Spacer(Modifier.height(10.dp))
-        Text("Friends with Just Music: Settings › Group play, and tap this party.", fontSize = 12.sp, color = GrayText)
+        Text("In Just Music: open Party and tap yours.", fontSize = 12.sp, color = GrayText)
     }
     Spacer(Modifier.height(14.dp))
     WideSecondary("End party", onEnd, "endParty")
@@ -370,6 +362,7 @@ private fun GuestCard(state: PartyGuest.State, output: String, delayMs: Long, on
                 Spacer(Modifier.height(12.dp))
                 val off = state.offByMs
                 val (dot, label) = when {
+                    state.reconnecting -> GrayText to "Reconnecting…"
                     !state.playing -> GrayText to "Paused by the host"
                     off == null -> GrayText to "Syncing…"
                     abs(off) <= PartySync.IN_SYNC_MS -> Orangs to "In sync"
@@ -400,7 +393,7 @@ private fun GuestCard(state: PartyGuest.State, output: String, delayMs: Long, on
             Text(if (delayMs != 0L) (if (delayMs > 0) "+" else "") + "$delayMs ms" else if (tune) "Hide" else "Off", fontFamily = GeistMono, fontSize = 12.sp, color = GrayText)
         }
         if (tune) {
-            Text("If this phone sounds a little early or late next to the others, slide until the beats line up.", fontSize = 12.sp, color = GrayText)
+            Text("Slide until the beats line up.", fontSize = 12.sp, color = GrayText)
             Slider(
                 value = delayMs.toFloat(), onValueChange = { onDelay((it / 10f).roundToLong() * 10) }, valueRange = -300f..300f,
                 colors = SliderDefaults.colors(thumbColor = InkBlack, activeTrackColor = InkBlack, inactiveTrackColor = Panel),
@@ -457,9 +450,9 @@ private fun BluetoothCard(info: com.abhi.musicapp.party.BluetoothShare.Info, onW
         }
         Spacer(Modifier.height(10.dp))
         Text(when (info.kind) {
-            BtKind.AUDIO_SHARING -> "Your phone supports Bluetooth audio sharing. Everyone with LE Audio buds or speakers hears the same song at the same moment."
-            BtKind.SAMSUNG_DUAL -> "Samsung phones can play to two Bluetooth devices together with Dual Audio."
-            BtKind.ONE_DEVICE -> "Android sends music to one Bluetooth device at a time on this phone, and apps can't change that. For more devices, start a Wi-Fi party: each friend's phone plays to its own buds or speaker."
+            BtKind.AUDIO_SHARING -> "Your phone can share to several LE Audio buds."
+            BtKind.SAMSUNG_DUAL -> "Dual Audio plays to two devices."
+            BtKind.ONE_DEVICE -> "This phone plays to one Bluetooth device. For more, start a Wi-Fi party."
             BtKind.BLUETOOTH_OFF -> "Turn on Bluetooth to see what this phone can do."
         }, fontSize = 13.sp, color = GrayText)
         if (info.kind == BtKind.AUDIO_SHARING || info.kind == BtKind.SAMSUNG_DUAL) {
@@ -489,7 +482,7 @@ private fun BluetoothCard(info: com.abhi.musicapp.party.BluetoothShare.Info, onW
         PrimaryWide(if (info.kind == BtKind.BLUETOOTH_OFF) "Turn on Bluetooth" else "Open Bluetooth settings", onSettings, "btSettings")
     }
     Spacer(Modifier.height(18.dp))
-    Text("Wi-Fi party: any number of phones, each with its own Bluetooth. Bluetooth here: limited by this phone.",
+    Text("For more phones, use a Wi-Fi party.",
         fontFamily = GeistMono, fontSize = 11.sp, color = GrayText)
 }
 

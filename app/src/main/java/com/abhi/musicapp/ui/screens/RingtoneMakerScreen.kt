@@ -50,15 +50,7 @@ fun RingtoneMakerScreen(onBack: () -> Unit, onOpenSystemConsent: () -> Unit) {
     var endFrac by remember { mutableStateOf(0.5f) }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.clickable(onClick = onBack))
-        }
-        ScreenTitle("Ringtone")
+        com.abhi.musicapp.ui.components.PageHeader("Ringtone", onBack, Modifier.padding(horizontal = 22.dp))
 
         // Waveform placeholder bars (deterministic, not decoded audio yet).
         Box(

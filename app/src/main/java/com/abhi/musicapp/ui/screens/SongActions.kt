@@ -58,6 +58,8 @@ fun SongActionsSheet(song: Song, onDismiss: () -> Unit) {
     var addTo by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(note) { if (note != null) { kotlinx.coroutines.delay(600); onDismiss() } }
+    var edit by remember { mutableStateOf(false) }
+    if (edit) { EditSongSheet(song, onDismiss); return }
     if (addTo) { AddToPlaylistSheet(song.id) { onDismiss() }; return }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = SheetFill, tonalElevation = 0.dp, scrimColor = Scrim,
@@ -82,16 +84,17 @@ fun SongActionsSheet(song: Song, onDismiss: () -> Unit) {
                 }
                 return@Column
             }
-            Action(R.drawable.hi_play_next, "Play next") { PlayerManager.playNext(song); note = "Plays next" }
-            Action(R.drawable.hi_add_queue, "Add to queue") { PlayerManager.addToQueue(song); note = "Added to the queue" }
+            Action(R.drawable.hi_play_next, "Play next") { com.abhi.musicapp.playback.Session.playNext(song); note = "Plays next" }
+            Action(R.drawable.hi_add_queue, "Add to queue") { com.abhi.musicapp.playback.Session.addToQueue(song); note = "Added to the queue" }
             Action(R.drawable.hi_playlist_add, "Add to playlist") { addTo = true }
+            if (song.id >= 0) Action(R.drawable.hi_edit, "Edit details") { edit = true }
             Action(R.drawable.hi_share, "Share") { shareCurrent(ctx, song.id, song.title); onDismiss() }
         }
     }
 }
 
 @Composable
-private fun Action(icon: Int, label: String, onClick: () -> Unit) {
+internal fun Action(icon: Int, label: String, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp).testTag("action_$label"),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, tint = InkBlack, modifier = Modifier.size(22.dp))
@@ -122,12 +125,8 @@ fun ArtistScreen(name: String, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
     // Rows run edge to edge with their own 20dp margins (same as Home), under a header with the page's 22dp margin.
     androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item {
-            Column(Modifier.padding(start = 22.dp, end = 20.dp, top = 41.dp, bottom = 16.dp)) {
-                Box(Modifier.size(44.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Raised).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-                    Icon(painterResource(R.drawable.hi_back), "Back", tint = InkBlack, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.height(24.dp))
-                Text(name.ifEmpty { "Unknown artist" }, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = InkBlack, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Column(Modifier.padding(start = 22.dp, end = 22.dp, bottom = 16.dp)) {
+                com.abhi.musicapp.ui.components.PageHeader(name.ifEmpty { "Unknown artist" }, onBack)
                 Spacer(Modifier.height(4.dp))
                 Text("${songs.size} songs", fontFamily = GeistMono, fontSize = 13.sp, color = GrayText)
             }
@@ -136,7 +135,7 @@ fun ArtistScreen(name: String, onBack: () -> Unit, onOpenPlayer: () -> Unit) {
             val on = now.isPlaying && now.mediaId == s.id
             com.abhi.musicapp.ui.components.SongRow(s.title, s.album.ifEmpty { s.artist.ifBlank { "Unknown artist" } },
                 trailing = { if (on) com.abhi.musicapp.ui.components.NowPlayingGlyph(playing = true) },
-                onClick = { PlayerManager.playAll(songs, i); onOpenPlayer() },
+                onClick = { com.abhi.musicapp.playback.Session.play(songs, i); onOpenPlayer() },
                 active = on,
                 onLongClick = { actions = s })
         }

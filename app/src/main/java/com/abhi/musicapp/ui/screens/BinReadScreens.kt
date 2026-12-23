@@ -47,24 +47,8 @@ import com.abhi.musicapp.ui.theme.SurfaceSoft
 // Frame 81 at x22 y41, 351 wide, vertical gap 24: back circle 44, title row 351 x 37 (gap 24), content.
 @Composable
 internal fun FigmaPage(title: String, onBack: () -> Unit, trailing: @Composable () -> Unit = {}, titleSize: androidx.compose.ui.unit.TextUnit = 28.sp, chevronBack: Boolean = false, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 17.dp, top = 41.dp)) {
-        val chevronInk = com.abhi.musicapp.ui.theme.GrayText
-        Box(Modifier.size(44.dp).clip(CircleShape).background(com.abhi.musicapp.ui.theme.Raised).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
-            if (chevronBack) {
-            androidx.compose.foundation.Canvas(Modifier.size(width = 6.dp, height = 12.dp)) { // Figma Download Detail: chevron vector 6x12, 2px stroke, Gray (hex inferred)
-                val st = 2.dp.toPx()
-                val col = chevronInk
-                drawLine(col, androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(0f, size.height / 2), st, androidx.compose.ui.graphics.StrokeCap.Round)
-                drawLine(col, androidx.compose.ui.geometry.Offset(0f, size.height / 2), androidx.compose.ui.geometry.Offset(size.width, size.height), st, androidx.compose.ui.graphics.StrokeCap.Round)
-            }
-            } else Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = InkBlack, modifier = Modifier.size(20.dp)) // arrow not verified against Figma on this frame
-        }
-        Spacer(Modifier.height(24.dp))
-        Row(Modifier.fillMaxWidth().height(37.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = titleSize, fontWeight = FontWeight.Bold, color = InkBlack, modifier = Modifier.weight(1f))
-            trailing()
-        }
-        Spacer(Modifier.height(24.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp)) {
+        com.abhi.musicapp.ui.components.PageHeader(title, onBack) { trailing() }
         content()
         Spacer(Modifier.height(24.dp))
     }
@@ -115,7 +99,7 @@ fun RecycleBinScreen(onBack: () -> Unit, fixture: List<BinRow> = emptyList(),
         }
     }
     Box(Modifier.fillMaxSize()) {
-    FigmaPage("Recycle Bin", onBack, titleSize = 30.sp, chevronBack = true, trailing = {
+    FigmaPage("Bin", onBack, titleSize = 30.sp, chevronBack = true, trailing = {
         // "Empty Bin" pill from the design: stays disabled - permanently deleting files is not a shipped action.
         Box(Modifier.alpha(0.5f).clip(RoundedCornerShape(8.dp)).background(SurfaceSoft).padding(horizontal = 10.dp, vertical = 6.dp)) {
             Text("Empty Bin", fontFamily = GeistMono, fontSize = 14.sp, color = InkBlack)
@@ -152,7 +136,7 @@ fun RecycleBinScreen(onBack: () -> Unit, fixture: List<BinRow> = emptyList(),
                     }
                 }
                 if (real.isEmpty()) Text("Nothing in the bin", fontFamily = GeistMono, fontSize = 13.sp, color = GrayText, modifier = Modifier.padding(top = 8.dp))
-                else Text("Removed songs only stop showing in this app. Their files stay on your phone unless you choose Delete forever on a row; nothing is ever deleted automatically.", fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, modifier = Modifier.padding(top = 8.dp))
+                else Text("Files stay on your phone; nothing is ever deleted automatically.", fontFamily = GeistMono, fontSize = 11.sp, color = GrayText, modifier = Modifier.padding(top = 8.dp))
                 deleteNote?.let { note -> Text(note, fontFamily = GeistMono, fontSize = 11.sp, color = Orangs, modifier = Modifier.padding(top = 8.dp)) }
             }
         }
@@ -167,7 +151,7 @@ fun RecycleBinScreen(onBack: () -> Unit, fixture: List<BinRow> = emptyList(),
                 Text("Delete forever?", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = InkBlack)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (canDelete) "The audio file will be permanently deleted from this phone, not just hidden from this app. Android asks you to confirm once more. This cannot be undone."
+                    if (canDelete) "The file will be permanently deleted from this phone. This cannot be undone."
                     else "Permanently deleting files needs Android 11 or newer. On this phone the song can only be hidden from this app.",
                     fontSize = 13.sp, color = InkBlack)
                 Spacer(Modifier.height(14.dp))

@@ -5,6 +5,16 @@ plugins {
     id("io.github.takahirom.roborazzi") version "1.26.0"
 }
 
+// The version comes from the release tag (v0.2.0 builds 0.2.0, see .github/workflows/android.yml). A build made on a computer
+// is "-dev": older than the release of the same number, so it is offered that release too.
+val appVersion = (findProperty("appVersion") as String?)?.takeIf { it.isNotBlank() } ?: "0.2.0-dev"
+/** Goes up with the version: 0.2.0 is 20099, 0.2.0-test.3 is 20003. Android refuses to install a lower one over a higher one. */
+fun codeOf(v: String): Int {
+    val (a, b, c) = (v.substringBefore('-').split('.').map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)).take(3)
+    val last = if ('-' !in v) 99 else (Regex("(\\d+)$").find(v)?.value?.toInt() ?: 0).coerceAtMost(98)
+    return a * 1_000_000 + b * 10_000 + c * 100 + last
+}
+
 android {
     namespace = "com.abhi.musicapp"
     compileSdk = 34
@@ -13,8 +23,8 @@ android {
         applicationId = "com.abhi.musicapp"
         minSdk = 26
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.1.9-test.1"
+        versionCode = codeOf(appVersion)
+        versionName = appVersion
         // The per-deck PCM capture tap exists ONLY in builds invoked with -PpcmTap=true (the emulator transition
         // smoke). Every candidate APK is built without it: no tap in the audio chain, nothing to arm, nothing to inherit.
         // Native code (the download engine's Python) only for real phones (arm) and the CI emulator (x86_64).

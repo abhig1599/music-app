@@ -57,7 +57,7 @@ fun FoldersScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}, initialFold
         when {
             list == null -> {} // first read in progress: nothing yet, rather than a false "no folders"
             list.isEmpty() -> item {
-                Text(if (!com.abhi.musicapp.library.LibraryRepository.hasAudioPermission(context)) "Music permission is off, so folders can't be read. Enable it in system settings." else "No folders found on this device.",
+                Text(if (!com.abhi.musicapp.library.LibraryRepository.hasAudioPermission(context)) "Allow music access in settings." else "No folders found on this device.",
                     color = GrayText, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp))
             }
             selected == null -> items(list.size, key = { list[it].first }) { k ->
@@ -67,7 +67,7 @@ fun FoldersScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}, initialFold
                 }, onClick = { selected = name })
             }
             current == null -> item {
-                Text("That folder has no songs on this device anymore.", color = GrayText, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp))
+                Text("No songs in this folder.", color = GrayText, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 24.dp))
             }
             else -> items(current.second.size, key = { current.second[it].id }) { i ->
                 val song = current.second[i]
@@ -75,7 +75,7 @@ fun FoldersScreen(onBack: () -> Unit, onOpenPlayer: () -> Unit = {}, initialFold
                 SongRow(song.title, song.artist.ifBlank { "Unknown artist" }, trailing = {
                     // Songs carry no arrow; only the one playing shows the orange mark.
                     if (on) com.abhi.musicapp.ui.components.NowPlayingGlyph(playing = true)
-                }, onClick = { com.abhi.musicapp.playback.PlayerManager.playAll(current.second, i); onOpenPlayer() }, onLongClick = { actions = song }, active = on)
+                }, onClick = { com.abhi.musicapp.playback.Session.play(current.second, i); onOpenPlayer() }, onLongClick = { actions = song }, active = on)
             }
         }
     }
@@ -88,7 +88,7 @@ fun PlaylistDetailScreen(name: String, onBack: () -> Unit, onOpenPlayer: () -> U
     var songs by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<List<com.abhi.musicapp.library.Song>>(emptyList()) }
     androidx.compose.runtime.LaunchedEffect(name) {
         val ids = com.abhi.musicapp.library.PlaylistStore(context).load().firstOrNull { it.name == name }?.songIds ?: emptyList()
-        val byId = com.abhi.musicapp.library.LibraryRepository.querySongsAsync(context).associateBy { it.id }
+        val byId = com.abhi.musicapp.library.LibraryRepository.querySongsAsync(context).associateBy { it.id } + com.abhi.musicapp.library.PlaylistOnline.songs(context).associateBy { it.id }
         songs = ids.mapNotNull { byId[it] } // songs no longer on the device are skipped, not deleted from the playlist
     }
     Column(modifier = Modifier.fillMaxSize()) {
@@ -99,7 +99,7 @@ fun PlaylistDetailScreen(name: String, onBack: () -> Unit, onOpenPlayer: () -> U
         }
         PlaylistSongList(
             songs = songs,
-            onPlay = { i -> com.abhi.musicapp.playback.PlayerManager.playAll(songs, i); onOpenPlayer() },
+            onPlay = { i -> com.abhi.musicapp.playback.Session.play(songs, i); onOpenPlayer() },
             onMove = { from, to ->
                 val moved = com.abhi.musicapp.ui.components.moveItem(songs, from, to)
                 songs = moved
@@ -125,12 +125,5 @@ fun PlaylistSongList(songs: List<com.abhi.musicapp.library.Song>, onPlay: (Int) 
 
 @Composable
 private fun Header(title: String, onBack: () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.ArrowBack, contentDescription = "Back",
-            tint = InkBlack, modifier = Modifier.clickable(onClick = onBack))
-    }
-    ScreenTitle(title)
+    com.abhi.musicapp.ui.components.PageHeader(title, onBack, Modifier.padding(horizontal = 22.dp))
 }

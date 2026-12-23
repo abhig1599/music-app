@@ -39,9 +39,14 @@ internal object YtDlpEngine : DownloadEngine {
         }
     }
 
-    override suspend fun inspect(ctx: Context, url: String): RemotePlaylist = withContext(Dispatchers.IO) {
+    override suspend fun inspect(ctx: Context, url: String): RemotePlaylist = read(ctx, url, null)
+
+    /** The first [n] songs of the mix YouTube makes for a video. */
+    suspend fun mix(ctx: Context, video: String, n: Int): List<RemoteTrack> = read(ctx, "https://www.youtube.com/watch?v=$video&list=RD$video", n).tracks
+
+    private suspend fun read(ctx: Context, url: String, max: Int?): RemotePlaylist = withContext(Dispatchers.IO) {
         prepare(ctx)
-        val req = YoutubeDLRequest(url).addOption("--flat-playlist").addOption("-J").addOption("--no-warnings")
+        val req = YoutubeDLRequest(url).also { if (max != null) it.addOption("--playlist-end", max.toString()).addOption("--yes-playlist") }.addOption("--flat-playlist").addOption("-J").addOption("--no-warnings")
         val res = try { YoutubeDL.getInstance().execute(req) } catch (e: Throwable) { throw DownloadException(friendly(e.message)) }
         val json = runCatching { JSONObject(res.out) }.getOrNull() ?: throw DownloadException("That link didn't return a playlist or video.")
         val entries = json.optJSONArray("entries")
@@ -77,6 +82,12 @@ internal object YtDlpEngine : DownloadEngine {
             files.filter { it != audio }.forEach { it.delete() }
             DownloadedFiles(audio, lrc)
         }
+
+    /** The YouTube address of a song known by name, artist and length. Only the address: it is played by YouTube's own player. */
+    suspend fun find(ctx: Context, title: String, artist: String, durationSec: Int): String = withContext(Dispatchers.IO) {
+        prepare(ctx)
+        resolveMatch(RemoteTrack("find_" + title.hashCode(), title, artist, durationSec, SongMatch.matchUrl(title, artist.split(",", "&").first().trim(), durationSec)))
+    }
 
     /** Searches YouTube for the song and returns the best match's address. */
     private fun resolveMatch(track: RemoteTrack): String {

@@ -58,15 +58,14 @@ class HomeStateTest {
         rule.onNodeWithText("06").assertDoesNotExist()
     }
 
-    @Test fun shippedHomeSourceTilesOpenTheDownloader() {
-        var opened: Boolean? = null
-        rule.setContent { MusicAppTheme { HomeScreen({}, {}, {}, {}, {}, {}, onOpenDownloadSource = { opened = it }) } }
+    @Test fun offlineHomeHasTheSwitchAndNoOnlineButtons() {
+        var online = 0; var listening = 0
+        rule.setContent { MusicAppTheme { HomeScreen({}, {}, {}, {}, {}, {}, onGoOnline = { online++ }, onOpenListening = { listening++ }) } }
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Read Doc").assertExists()
-        rule.onNodeWithContentDescription("Download from YouTube").performScrollTo().performClick()
-        org.junit.Assert.assertEquals(false, opened) // YouTube
-        rule.onNodeWithContentDescription("Download from Spotify").performScrollTo().performClick()
-        org.junit.Assert.assertEquals(true, opened)
+        rule.onNodeWithContentDescription("Download from YouTube").assertDoesNotExist(); rule.onNodeWithText("Discover").assertDoesNotExist()
+        rule.onNodeWithTag("listeningTile").performScrollTo().performClick(); org.junit.Assert.assertEquals(1, listening)
+        rule.onNodeWithTag("onOffLine").performClick(); org.junit.Assert.assertEquals(1, online)
     }
 
     @Test fun playlistDetailEmptyStateWhenSongsNotResolvable() {

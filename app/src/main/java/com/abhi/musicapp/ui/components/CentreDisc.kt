@@ -71,6 +71,8 @@ fun CentreDisc(
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
     fixtureRotation: Float? = null,
+    /** Off: only to look at. */
+    touch: Boolean = true,
 ) {
     val animated by animateFloatAsState(
         if (flipped) 180f else 0f,
@@ -81,7 +83,7 @@ fun CentreDisc(
     val density = LocalDensity.current
     val thresholdPx = with(density) { 36.dp.toPx() }
     Box(
-        modifier
+        modifier.then(if (!touch) Modifier else Modifier
             .pointerInput(Unit) { detectTapGestures(onTap = { onTap() }) }
             .pointerInput(Unit) {
                 var dx = 0f; var dy = 0f
@@ -94,7 +96,7 @@ fun CentreDisc(
             .semantics {
                 onClick(if (isPlaying) "Pause" else "Play") { onTap(); true }
                 customActions = listOf(CustomAccessibilityAction(if (flipped) "Show timer" else "Show animation") { onFlip(); true })
-            }
+            })
             .graphicsLayer { rotationY = rot; cameraDistance = 14f * density.density },
         contentAlignment = Alignment.Center,
     ) {

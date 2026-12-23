@@ -109,6 +109,7 @@ object AudioOutput {
         selectedId = option?.id
         preferredDevice = option?.device
         speakerPreferred = option?.kind == OutputKind.SPEAKER
+        PlaybackService.context()?.let { HeadphoneSound.refresh(it) }
         val p = PlaybackService.exo ?: return false
         p.setPreferredAudioDevice(option?.device)
         return true

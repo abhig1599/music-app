@@ -329,28 +329,31 @@ fun NowPlayingBar(
     progress: Float,
     onOpen: () -> Unit,
     onToggle: () -> Unit,
+    /** Set: hold and drag the bar up to the round button to stop the music (see [DragToCancel]). */
+    onCancel: (() -> Unit)? = null,
+    liftedPreview: Boolean = false,
 ) {
     val p = com.abhi.musicapp.ui.theme.Palette
     val shape = RoundedCornerShape(14.dp)
     // Theme colours (raised card, ink type), set apart by a fade of the page colour underneath it.
     // Dark: the theme's raised card. Light: the Figma black card (user, 2026-12-11), so it stands off the ivory page.
-    val card = if (p.isDark) p.raised else androidx.compose.ui.graphics.Color(0xFF1E1E1E)
+    val fill = if (p.isDark) p.raised else androidx.compose.ui.graphics.Color(0xFF1E1E1E)
     val light = if (p.isDark) p.ink else androidx.compose.ui.graphics.Color(0xFFF0F0F0)
     val muted = if (p.isDark) p.inkMuted else androidx.compose.ui.graphics.Color(0xFF8A8A86)
     Box(Modifier.fillMaxWidth()) {
     // The list fades into the page colour behind the bar, so the bar reads as a separate floating layer.
     Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
         0f to p.bg.copy(alpha = 0f), 0.35f to p.bg.copy(alpha = 0.85f), 1f to p.bg)))
+    val card = @Composable { lifted: () -> Boolean ->
     Column(
         Modifier.fillMaxWidth()
-            .padding(start = 18.dp, end = 17.dp, top = 28.dp, bottom = 24.dp)
             .testTag("miniPlayer")
             .pressScale(0.98f)
             .shadow(12.dp, shape, ambientColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f), spotColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f))
             .clip(shape)
-            .background(card)
+            .background(fill)
             .border(1.dp, if (p.isDark) p.hairline else androidx.compose.ui.graphics.Color.Transparent, shape)
-            .clickable(onClick = onOpen)
+            .clickable { if (!lifted()) onOpen() }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -368,13 +371,16 @@ fun NowPlayingBar(
                 color = light, fontSize = 26.sp, fontWeight = FontWeight.Medium, fontFamily = com.abhi.musicapp.ui.theme.GeistMono, maxLines = 1,
             )
             Spacer(Modifier.width(14.dp))
-            com.abhi.musicapp.ui.components.PlayPauseButton(isPlaying, onToggle, size = 34.dp, glyph = 14.dp, plain = true, plainColor = light)
+            com.abhi.musicapp.ui.components.PlayPauseButton(isPlaying, { if (!lifted()) onToggle() }, size = 34.dp, glyph = 14.dp, plain = true, plainColor = light)
         }
         // 1dp progress line: theme track, orange played part.
         Box(Modifier.fillMaxWidth().height(1.dp).background(if (p.isDark) p.dimTick else androidx.compose.ui.graphics.Color(0xFFD9D9D9).copy(alpha = 0.35f))) {
             Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).height(1.dp).background(Orangs))
         }
     }
+    }
+    val place = Modifier.padding(start = 18.dp, end = 17.dp, top = 28.dp, bottom = 24.dp)
+    if (onCancel == null) Box(place) { card { false } } else DragToCancel(onCancel, place, liftedPreview, card)
     }
 }
 
