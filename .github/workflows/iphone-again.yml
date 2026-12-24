@@ -1,0 +1,23 @@
+name: iPhone, ask again
+
+# Free Macs are sometimes all taken. This waits next to iphone.yml and starts it again when it did not get one.
+on:
+  push:
+    paths: ["iphone/**", "app/src/main/res/**", ".github/workflows/iphone*.yml"]
+
+concurrency:
+  group: iphone-again-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  again:
+    runs-on: ubuntu-latest
+    timeout-minutes: 320
+    steps:
+      - uses: actions/checkout@v4
+      - run: sleep 30 && iphone/tools/again.sh
+        env: { GH_TOKEN: "${{ github.token }}", REPO: "${{ github.repository }}", BRANCH: "${{ github.ref_name }}" }
