@@ -1,1 +1,1 @@
-Last successful CI run: 3954f7ebefc7a0401e5233bd1baf2b288a1a322d
+Last successful CI run: 22b7f73f0c23c74794776e26aa8514f93f225f68
