@@ -1,0 +1,62 @@
+name: iPhone
+
+# Builds the iPhone app on GitHub's Macs, so nobody needs Xcode at home to know that it works.
+on:
+  push:
+    paths: ["iphone/**", "app/src/main/res/**", ".github/workflows/iphone.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: iphone-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults: { run: { working-directory: iphone } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.konan, key: "konan-${{ hashFiles('iphone/build.gradle.kts') }}" }
+      - name: Tests, on the computer and in the iPhone simulator
+        run: |
+          set -o pipefail
+          ./gradlew :shared:desktopTest :shared:iosSimulatorArm64Test --continue --console=plain 2>&1 | tee build.log
+          echo "::notice title=Tests::$(cat shared/build/test-results/*/*.xml | grep -o '<testsuite [^>]*' | sed -E 's/.*name="([^"]*)" tests="([0-9]+)".*failures="([0-9]+)".*/\1: \2 tests, \3 failed/' | tr '\n' ';')"
+      - name: Say what went wrong
+        if: failure()
+        run: tools/say.sh build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: screens-and-reports, path: "iphone/shared/build/screens\niphone/shared/build/reports", if-no-files-found: ignore }
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults: { run: { working-directory: iphone } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.konan, key: "konan-${{ hashFiles('iphone/build.gradle.kts') }}" }
+      - name: Build the app
+        run: |
+          set -o pipefail
+          xcodebuild -project iosApp/JustMusic.xcodeproj -scheme JustMusic -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/xcode ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | tail -60
+      - name: Run it, then leave it and listen for whether it goes on
+        run: tools/check.sh build/xcode/Build/Products/Debug-iphonesimulator/JustMusic.app build/check 2>&1 | tee check.log; exit ${PIPESTATUS[0]}
+      - name: Say what went wrong
+        if: failure()
+        run: tools/say.sh build.log check.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: running, path: iphone/build/check, if-no-files-found: ignore }
