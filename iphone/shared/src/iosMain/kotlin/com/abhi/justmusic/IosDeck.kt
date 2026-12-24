@@ -45,6 +45,7 @@ class IosDeck : Deck {
     override val durationMs get() = player.currentItem?.let { CMTimeGetSeconds(it.duration).ms() } ?: 0L
     /** The player in one line, for tests and trouble. */
     internal fun about(): String = player.currentItem.let { i -> "time control ${player.timeControlStatus}, waiting for ${player.reasonForWaitingToPlay}, rate ${player.rate}, player ${player.status} ${player.error?.localizedDescription}, song ${i?.status} ${i?.error?.localizedDescription}, at $positionMs of $durationMs, sound out: ${AVAudioSession.sharedInstance().currentRoute.outputs}" }
+    override val failed get() = player.currentItem?.status == AVPlayerItemStatusFailed
     private fun Double.ms(): Long = if (isNaN() || isInfinite()) 0L else (this * 1000).toLong()
 
     override fun load(song: Song) {

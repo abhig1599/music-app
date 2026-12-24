@@ -17,6 +17,16 @@ xcrun simctl io "$phone" screenshot "$out/2-playing.png"
 xcrun simctl launch "$phone" com.apple.Preferences; sleep 50
 xcrun simctl io "$phone" screenshot "$out/3-left.png"
 notes="$(xcrun simctl get_app_container "$phone" $id data)/Documents/check.txt"; cp "$notes" "$out/check.txt"; cat "$out/check.txt"
+# The user's own files: one that is broken and one that is fine.
+xcrun simctl terminate "$phone" $id
+python3 - "$(dirname "$notes")" <<'P'
+import math, struct, sys, wave
+open(sys.argv[1] + "/A - Broken.mp3", "w").write("this is not music")
+w = wave.open(sys.argv[1] + "/Mori - Own File.wav", "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+w.writeframes(b"".join(struct.pack("<h", int(6000 * math.sin(i * 0.125))) for i in range(22050 * 60))); w.close()
+P
+SIMCTL_CHILD_JM_CHECK=own xcrun simctl launch "$phone" $id; sleep 24
+xcrun simctl io "$phone" screenshot "$out/4-own.png"; cp "$notes" "$out/own.txt"; cat "$out/own.txt"
 python3 - "$out/check.txt" <<'P'
 import sys
 rows = [l.split() for l in open(sys.argv[1]) if l.strip()]
@@ -27,4 +37,14 @@ assert back[-1][0] == back[0][0] + 1, "the next song did not come by itself"
 gone = sum(max(0, b[1] - a[1]) for a, b in zip(back, back[1:]) if a[0] == b[0])
 assert gone > 35_000, f"only {gone} ms were played"
 print(f"::notice title=Background::In the background for {len(back)} s: {gone/1000:.0f} s of music, and the next song started by itself.")
+P
+python3 - "$out/own.txt" <<'P'
+import sys
+rows = [l.rstrip("\n") for l in open(sys.argv[1]) if "Own File" in l]
+at = [(int(r.split()[-2]), " playing " in r) for r in rows]
+assert at, "the broken file was not skipped"
+still = [p for p, on in at if not on]
+assert len(still) >= 2 and len(set(still)) == 1, f"pause did not stand still: {still}"
+assert at[-1][1] and at[-1][0] > 25_000, f"it did not go on, or did not jump: {at[-3:]}"
+print(f"::notice title=Own files::The broken file was skipped; pause, play and jump work (paused at {still[0]} ms, now at {at[-1][0]} ms).")
 P

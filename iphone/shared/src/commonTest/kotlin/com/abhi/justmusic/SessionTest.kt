@@ -14,6 +14,7 @@ import kotlin.test.assertTrue
 /** A deck without sound: remembers what it was asked to do. */
 class FakeDeck : Deck {
     override var playing = false; override var positionMs = 0L; override var durationMs = 0L; override var onEnded: () -> Unit = {}
+    var broken = emptySet<Long>(); override val failed get() = loaded?.id in broken
     var loaded: Song? = null; val loads = mutableListOf<Long>()
     override fun load(song: Song) { loaded = song; loads += song.id; positionMs = 0; durationMs = song.durationMs; playing = false }
     override fun play() { playing = true }
@@ -39,6 +40,8 @@ class SessionTest {
     @Test fun timeMovesOnScreen() = check { s, d -> s.play(songs); d.positionMs = 1_234; advanceTimeBy(300); assertEquals(1_234L, s.state.value.positionMs) }
     /** A call or pulled-out headphones: the phone pauses, and the button has to show it. */
     @Test fun noticesWhenThePhonePauses() = check { s, d -> s.play(songs); d.playing = false; advanceTimeBy(300); assertFalse(s.state.value.on); s.toggle(); assertTrue(d.playing); assertTrue(s.state.value.on) }
+    @Test fun skipsWhatCannotBePlayed() = check { s, d -> d.broken = setOf(1L, 2L); s.play(songs); advanceTimeBy(600); assertEquals(3L, d.loaded?.id); assertTrue(s.state.value.on) }
+    @Test fun allBrokenEnds() = check { s, d -> d.broken = setOf(1L, 2L, 3L); s.play(songs); advanceTimeBy(2_000); assertTrue(s.state.value.done); assertFalse(s.state.value.on); assertEquals(listOf(1L, 2L, 3L), d.loads) }
     @Test fun closeForgetsAll() = check { s, d -> s.play(songs); s.close(); assertNull(s.state.value.song); assertNull(d.loaded) }
 
     @Test fun waves() {

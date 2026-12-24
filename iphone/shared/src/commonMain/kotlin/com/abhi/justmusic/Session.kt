@@ -17,6 +17,8 @@ interface Deck {
     val playing: Boolean
     val positionMs: Long
     val durationMs: Long
+    /** The loaded song can't be played: a broken file, or a kind the phone doesn't know. */
+    val failed: Boolean get() = false
     var onEnded: () -> Unit
     fun load(song: Song)
     fun play()
@@ -65,7 +67,11 @@ class Session(private val deck: Deck, private val scope: CoroutineScope) {
 
     /** The phone can pause the music by itself (a call, headphones pulled out), so what is shown is always asked of the deck. */
     private fun watch() { clock?.cancel(); clock = scope.launch { while (isActive) { delay(TICK_MS); read() } } }
-    private fun read() { if (s.value.done) return; s.value = s.value.copy(on = deck.playing, positionMs = deck.positionMs, durationMs = deck.durationMs.takeIf { it > 0 } ?: s.value.durationMs) }
+    private fun read() {
+        if (s.value.done) return
+        if (deck.failed) return ended() // on to the next one, instead of standing at 0:00
+        s.value = s.value.copy(on = deck.playing, positionMs = deck.positionMs, durationMs = deck.durationMs.takeIf { it > 0 } ?: s.value.durationMs)
+    }
 
     companion object { const val RESTART_MS = 3_000L; const val TICK_MS = 250L }
 }
