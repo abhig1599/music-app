@@ -2,7 +2,8 @@ name: iPhone
 
 # Builds the iPhone app on one of GitHub's Macs, so nobody needs Xcode at home to know that it works, or to get it:
 # the run's page has JustMusic-iPhone, the app for a real iPhone.
-# Free Macs are sometimes hard to get: the phone app is built on two kinds of them, and one is enough.
+# Free Macs are sometimes hard to get: the phone app is built on two kinds of them, and one is
+# enough. Both have Apple chips; Kotlin no longer builds for iPhones on Intel.
 on:
   push:
     paths: ["iphone/**", "app/src/main/res/**", ".github/workflows/iphone.yml"]
@@ -19,7 +20,7 @@ jobs:
   phone:
     strategy:
       fail-fast: false
-      matrix: { mac: [macos-26, macos-15-intel] }
+      matrix: { mac: [macos-15, macos-26] }
     runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     defaults: { run: { working-directory: iphone } }
