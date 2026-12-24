@@ -2,7 +2,7 @@ name: iPhone
 
 # Builds the iPhone app on one of GitHub's Macs, so nobody needs Xcode at home to know that it works, or to get it:
 # the run's page has JustMusic-iPhone, the app for a real iPhone.
-# One job, not two: free Macs are sometimes hard to get.
+# Free Macs are sometimes hard to get: the phone app is built on two kinds of them, and one is enough.
 on:
   push:
     paths: ["iphone/**", "app/src/main/res/**", ".github/workflows/iphone.yml"]
@@ -16,6 +16,33 @@ permissions:
   contents: read
 
 jobs:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix: { mac: [macos-26, macos-15-intel] }
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 60
+    defaults: { run: { working-directory: iphone } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/cache@v4
+        with: { path: ~/.konan, key: "konan-${{ runner.arch }}-phone-${{ hashFiles('iphone/build.gradle.kts') }}" }
+      - name: Use Xcode 26
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
+      - name: Build the app for a real iPhone
+        run: |
+          set -o pipefail
+          xcodebuild -project iosApp/JustMusic.xcodeproj -scheme JustMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/xcode CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build 2>&1 | tee phone.log | tail -60
+          tools/ipa.sh build/xcode/Build/Products/Release-iphoneos/JustMusic.app build/ipa/JustMusic.ipa 2>&1 | tee -a phone.log
+      - name: Say what went wrong
+        if: failure()
+        run: tools/say.sh phone.log
+      - uses: actions/upload-artifact@v4
+        with: { name: "JustMusic-iPhone-${{ matrix.mac }}", path: iphone/build/ipa/JustMusic.ipa, if-no-files-found: error }
+
   iphone:
     runs-on: macos-15
     timeout-minutes: 60
@@ -29,17 +56,7 @@ jobs:
         with: { path: ~/.konan, key: "konan-${{ hashFiles('iphone/build.gradle.kts') }}" }
       - name: Use Xcode 26
         run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" && xcodebuild -version
-      - name: Build the app for a real iPhone
-        id: phone
-        run: |
-          set -o pipefail
-          xcodebuild -project iosApp/JustMusic.xcodeproj -scheme JustMusic -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/xcode CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build 2>&1 | tee phone.log | tail -60
-          tools/ipa.sh build/xcode/Build/Products/Release-iphoneos/JustMusic.app build/ipa/JustMusic.ipa 2>&1 | tee -a phone.log
-      - uses: actions/upload-artifact@v4
-        if: steps.phone.outcome == 'success'
-        with: { name: JustMusic-iPhone, path: iphone/build/ipa/JustMusic.ipa, if-no-files-found: error }
       - name: Tests, on the computer and in the iPhone simulator
-        if: always()
         run: |
           set -o pipefail
           ./gradlew :shared:desktopTest :shared:iosSimulatorArm64Test --continue --console=plain 2>&1 | tee build.log
@@ -60,7 +77,7 @@ jobs:
           tools/check.sh build/xcode/Build/Products/Debug-iphonesimulator/JustMusic.app build/check 2>&1 | tee check.log
       - name: Say what went wrong
         if: failure()
-        run: tools/say.sh phone.log build.log app.log check.log
+        run: tools/say.sh build.log app.log check.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: iphone, path: "iphone/shared/build/screens\niphone/shared/build/reports\niphone/build/check", if-no-files-found: ignore }
