@@ -41,3 +41,5 @@ compose.resources {
     generateResClass = always
     customDirectory("commonMain", bringArt.map { layout.buildDirectory.dir("art").get() })
 }
+
+tasks.withType<AbstractTestTask>().configureEach { testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; showStandardStreams = true } }

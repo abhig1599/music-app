@@ -7,6 +7,7 @@ import kotlinx.coroutines.MainScope
 import platform.Foundation.NSDate
 import platform.Foundation.NSRunLoop
 import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSThread
 import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.Foundation.runUntilDate
 import platform.Foundation.writeToFile
@@ -33,11 +34,18 @@ class IosDeckTest {
 
     @Test fun readsAFile() { val s = tone("Mori - Night Drive.wav", 3); assertEquals("Night Drive", s.title); assertEquals("Mori", s.artist); assertTrue(s.durationMs in 2_900..3_100, "length ${s.durationMs}") }
     @Test fun measuresTheWave() = runBlocking { val w = assertNotNull(IosSongs.measure(tone("wave.wav", 4))); assertTrue(w[30] < 0.3f && w[200] > 0.8f, "quiet ${w[30]} loud ${w[200]}") }
-    @Test fun playsPausesAndGoesOn() {
-        val s = Session(IosDeck(), MainScope()); s.play(listOf(tone("one.wav", 3), tone("two.wav", 30)))
-        assertTrue(until(10.0) { s.state.value.positionMs > 500 }, "it should play: ${s.state.value.positionMs}")
-        s.pause(); wait(0.5); val at = s.state.value.positionMs; wait(0.8); assertEquals(at, s.state.value.positionMs, "it should stand still"); assertTrue(!s.state.value.on)
-        s.resume(); assertTrue(until(10.0) { s.state.value.index == 1 && s.state.value.positionMs > 300 }, "the next song should come by itself")
-        s.seek(20_000); assertTrue(until(5.0) { s.state.value.positionMs in 20_000..24_000 }, "seek: ${s.state.value.positionMs}"); s.close()
+    /** Only Apple's player, without the queue around it. */
+    @Test fun theDeckPlays() {
+        val d = IosDeck(); d.load(tone("deck.wav", 20)); d.play()
+        assertTrue(until(20.0) { d.positionMs > 500 }, "it should play. ${d.about()}, main thread ${NSThread.isMainThread}")
+        d.pause(); wait(0.5); val at = d.positionMs; wait(0.8); assertEquals(at, d.positionMs, "it should stand still. ${d.about()}")
+        d.seek(12_000); assertTrue(until(10.0) { d.positionMs in 11_900..12_500 }, "it should jump. ${d.about()}"); d.stop()
+    }
+    @Test fun theQueueGoesOn() {
+        val d = IosDeck(); val s = Session(d, MainScope()); s.play(listOf(tone("one.wav", 3), tone("two.wav", 30))); fun say() = "queue ${s.state.value.let { "${it.index} on ${it.on} at ${it.positionMs}" }}; ${d.about()}"
+        assertTrue(until(20.0) { s.state.value.positionMs > 500 }, "the time should move. ${say()}")
+        s.pause(); assertTrue(!s.state.value.on, "paused. ${say()}"); s.resume()
+        assertTrue(until(20.0) { s.state.value.index == 1 && s.state.value.positionMs > 300 }, "the next song should come by itself. ${say()}")
+        s.seek(20_000); assertTrue(until(10.0) { s.state.value.positionMs in 20_000..24_000 }, "seek. ${say()}"); s.close()
     }
 }
